@@ -180,7 +180,7 @@ for(let y=CONFIG.firstYear;y<=Math.max(CONFIG.firstYear,new Date().getFullYear()
 
 // ---------- state ----------
 let session=null,ME=null,role='visitor',notOnRoster=false,loaded=false;
-let everyone=[],members=[],referrals=[],o2o=[],speakers={},rsvps={},subs={},visitors={},docs=[],stats=null,chatMsgs=[],autos=[],cancels={};
+let everyone=[],members=[],referrals=[],o2o=[],speakers={},rsvps={},subs={},visitors={},docs=[],stats=null,chatMsgs=[],autos=[],cancels={},lifetime={},prior=null,refLimit=40;
 let tab='home',sub='',lbCat=0,refFilter='mine',showAll=false,q='',linkSent='';
 let theme='auto';try{theme=localStorage.getItem('bnb-theme')||'auto'}catch(e){}
 let pendingPhoto=null,os=/android/i.test(navigator.userAgent)?'and':'ios',installPrompt=null;
@@ -200,14 +200,16 @@ const first=id=>M(id).nick||M(id).name.split(' ')[0];
 const ini=n=>String(n||'?').split(' ').map(s=>s[0]).join('').slice(0,2);
 const AV=(m,c='')=>`<span class="av ${c}">${m.photo?`<img src="${esc(m.photo)}" alt="">`:esc(ini(m.name))}</span>`;
 const can=()=>role!=='visitor';
-const mine=()=>referrals.filter(r=>r.to===ME&&(r.status==='Referred'||r.status==='Confirmed'));
+const mine=()=>referrals.filter(r=>r.to===ME&&!r.hist&&(r.status==='Referred'||r.status==='Confirmed'));
+const who=id=>id?first(id):'Not recorded';
 const mapM=r=>({id:r.id,name:r.name,nick:r.nick||'',biz:r.company||'',cat:r.title||'',email:r.email||'',phone:r.phone||'',photo:r.photo_url||'',role:r.role||'member',active:r.active!==false});
 const must=async p=>{const{data,error}=await p;if(error)throw error;return data};
 
 // ---------- load everything ----------
 async function loadAll(){
   try{
-    const [dir,sp,st,dc,mc]=await Promise.all([sb.from('member_directory').select('*').order('name'),sb.from('speakers').select('*'),sb.rpc('group_stats'),sb.from('documents').select('*').order('created_at',{ascending:false}),sb.from('meeting_cancellations').select('*')]);
+    const [dir,sp,st,dc,mc,lt]=await Promise.all([sb.from('member_directory').select('*').order('name'),sb.from('speakers').select('*'),sb.rpc('group_stats'),sb.from('documents').select('*').order('created_at',{ascending:false}),sb.from('meeting_cancellations').select('*'),sb.rpc('member_lifetime')]);
+    lifetime={};(lt.data||[]).forEach(x=>lifetime[x.id]=x);
     cancels={};(mc.data||[]).forEach(c=>cancels[c.meeting_date]=c.reason||'');
     everyone=(dir.data||[]).map(mapM);members=everyone;
     speakers={};(sp.data||[]).forEach(r=>speakers[r.meeting_date]=r.member_id);
@@ -222,7 +224,7 @@ async function loadAll(){
         ME=me.id;role=me.role;everyone=full.map(mapM);members=everyone.filter(m=>m.active);
         const [rf,oo,rs,vs,ap,gm,ga]=await Promise.all([sb.from('referrals').select('*').order('created_at',{ascending:false}),sb.from('one_to_ones').select('*').order('met_on',{ascending:false}),sb.from('rsvps').select('*'),sb.from('visitors').select('*'),sb.from('alert_prefs').select('*').eq('member_id',ME).maybeSingle(),sb.from('groupme_messages').select('*').order('created_at',{ascending:false}).limit(80),sb.from('groupme_autos').select('*').order('sort')]);
         chatMsgs=(gm.data||[]).reverse();autos=ga.data||[];
-        referrals=(rf.data||[]).map(r=>({id:r.id,from:r.from_member,to:r.to_member,prospect:r.prospect,note:r.note||'',status:r.status,amount:+r.amount||0,reason:r.lost_reason||'',date:r.created_at}));
+        referrals=(rf.data||[]).map(r=>({id:r.id,from:r.from_member,to:r.to_member,prospect:r.prospect,note:r.note||'',status:r.status,amount:+r.amount||0,reason:r.lost_reason||'',date:r.created_at,hist:!!r.historical}));
         o2o=(oo.data||[]).map(o=>({id:o.id,a:o.member_a,b:o.member_b,date:o.met_on,by:o.created_by}));
         (rs.data||[]).forEach(r=>{(rsvps[r.meeting_date]=rsvps[r.meeting_date]||{})[r.member_id]=r.status;if(r.status==='no')(subs[r.meeting_date]=subs[r.meeting_date]||{})[r.member_id]={name:r.guest_name,biz:r.guest_company,email:r.guest_email}});
         (vs.data||[]).forEach(v=>(visitors[v.meeting_date]=visitors[v.meeting_date]||[]).push({id:v.id,name:v.name,biz:v.company||'',email:v.email||'',by:v.invited_by}));
@@ -272,7 +274,7 @@ function home(){
   const nm=nextMeeting(),sp=speakers[nm.key],open=mine().length;
   const cats=[['Generated','generated',money,'Closed business from referrals they gave'],['Received','received',money,'Closed business that went into their pocket'],['Referrals','given',v=>v,'Referrals given, any status'],['1-to-1s','o2o',v=>v,'One-to-ones held']];
   const [,key,fmt,desc]=cats[lbCat];
-  const rows=(s.board||[]).map(b=>({id:b.id,v:+b[key]||0})).filter(r=>r.v>0).sort((a,b)=>b.v-a.v).slice(0,5),max=rows[0]?.v||1;
+  const rows=(s.board||[]).map(b=>({id:b.id,name:b.name,former:b.active===false,v:+b[key]||0})).filter(r=>r.v>0).sort((a,b)=>b.v-a.v).slice(0,5),max=rows[0]?.v||1;
   const next=`<div class="card"><h2>${can()?'Next meeting':'Visit us'}</h2><div style="display:flex;gap:12px;align-items:center"><div class="date next"><span>${mon(nm.dt)}</span><b>${nm.dt.getDate()}</b></div><div class="grow"><div class="t">${sp?esc(M(sp).name)+' speaking':'Speaker slot open'}</div><div class="m">${nm.ext?'9:00 to 10:45 AM':'9:00 to 10:00 AM'} · ${esc(CONFIG.place)}</div></div></div>
    ${can()?rsvpBlock(nm):'<div class="m" style="margin-top:10px">Guests are always welcome. 1st and 3rd Tuesdays at 9:00 AM.</div>'}
    <div class="acts"><button class="btn sm" data-map="1">${ICONPIN}Directions</button><button class="btn sm" data-tab="cal">Full calendar</button></div></div>`;
@@ -280,11 +282,11 @@ function home(){
    <div class="kpi big"><b>${money(s.closed_amount)}</b><span>Closed business in ${s.year||new Date().getFullYear()}${s.won?`, from ${s.won} referral${s.won>1?'s':''}`:'. Nothing closed yet.'}</span></div>
    <div class="kpi"><b>${s.referrals}</b><span>Referrals passed</span></div>
    <div class="kpi"><b>${s.one_to_ones}</b><span>One-to-ones</span></div>
-   <div class="kpi"><b>${s.closed?Math.round(s.won/s.closed*100)+'%':'–'}</b><span>${s.closed?`Win rate, ${s.won} of ${s.closed} closed`:'Win rate, once referrals close'}</span></div>
+   ${(()=>{const w=s.won_tracked??s.won;return `<div class="kpi"><b>${s.closed?Math.round(w/s.closed*100)+'%':'–'}</b><span>${s.closed?`Win rate, ${w} of ${s.closed} closed in the app`:'Win rate, once referrals close in the app'}</span></div>`})()}
    <div class="kpi"><b>${members.length}</b><span>Members, goal of 20</span></div></div>
   <div class="card"><h2>Leaderboard</h2><div class="seg">${cats.map((c,i)=>`<button data-lb="${i}" class="${lbCat==i?'on':''}">${c[0]}</button>`).join('')}</div>
    <div class="m" style="margin:10px 0 2px">${desc}</div>
-   ${rows.map((r,i)=>`<div class="lb ${i?'':'first'}"><span class="r">${i+1}</span><span class="n">${esc(M(r.id).name)}</span><span class="v">${fmt(r.v)}</span><div class="bar"><i style="width:${r.v/max*100}%"></i></div></div>`).join('')||'<div class="empty">Nothing logged yet</div>'}</div>`;
+   ${rows.map((r,i)=>`<div class="lb ${i?'':'first'}"><span class="r">${i+1}</span><span class="n">${esc(r.name||M(r.id).name)}${r.former?' <span style="font-weight:400;color:var(--mute)">(former)</span>':''}</span><span class="v">${fmt(r.v)}</span><div class="bar"><i style="width:${r.v/max*100}%"></i></div></div>`).join('')||'<div class="empty">Nothing logged yet</div>'}</div>`;
   if(!can())return `<div class="hero">${LOGO}<p class="mission">${esc(MISSION)}</p></div>${next}<h3 class="sec">Our results this year</h3>${stat}<button class="btn block" data-tab="me">Member? Sign in</button>`;
   return `<h1>Morning, ${esc(first(ME))}</h1><p class="sub">Here's where the group stands this year.</p>
   ${open?`<button class="btn block pri" data-tab="ref">You have ${open} referral${open>1?'s':''} to update</button>`:''}${stat}${next}`;
@@ -306,7 +308,9 @@ function refRow(r,actions){
   let a='';
   if(actions)a=`<div class="acts">${r.status==='Referred'?`<button class="btn sm pri" data-conf="${r.id}">Confirm</button>`:''}<button class="btn sm" data-won="${r.id}">Closed won</button><button class="btn sm" data-lost="${r.id}">Closed lost</button></div>`;
   const det=r.status==='Won'?` · <b style="color:var(--ink)">${money(r.amount)}</b>`:r.status==='Lost'?` · ${esc(r.reason)}`:'';
-  return `<div class="row"><div class="grow"><div class="t">${esc(r.prospect)}</div><div class="m">${esc(first(r.from))} → ${esc(first(r.to))}${r.note?' · '+esc(r.note):''}${det}</div>${a}</div><span class="pill p-${r.status}">${r.status}</span></div>`;
+  const when=new Date(r.date).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
+  const pill=r.hist&&r.status!=='Won'?'<span class="pill">Logged</span>':`<span class="pill p-${r.status}">${r.status}</span>`;
+  return `<div class="row"><div class="grow"><div class="t">${esc(r.prospect)}</div><div class="m">${esc(who(r.from))} → ${esc(who(r.to))}${r.note?' · '+esc(r.note):''}${det} · ${when}</div>${a}</div>${pill}</div>`;
 }
 function ref(){
   const open=mine();
@@ -314,7 +318,7 @@ function ref(){
   return `<h1>Referrals</h1><p class="sub">${open.length?`${open.length} waiting on you.`:'You are all caught up.'}</p>
   <button class="btn block pri" data-newref="">Pass a referral</button>
   ${open.length?`<h3 class="sec">Needs your update</h3><div class="card">${open.map(r=>refRow(r,true)).join('')}</div>`:''}
-  <h3 class="sec">Activity</h3><div class="card"><div class="seg" style="margin-bottom:6px"><button data-rf="mine" class="${refFilter=='mine'?'on':''}">Mine</button><button data-rf="all" class="${refFilter=='all'?'on':''}">Everyone</button></div>${list.map(r=>refRow(r,false)).join('')||'<div class="empty">No referrals yet</div>'}</div>`;
+  <h3 class="sec">Activity</h3><div class="card"><div class="seg" style="margin-bottom:6px"><button data-rf="mine" class="${refFilter=='mine'?'on':''}">Mine</button><button data-rf="all" class="${refFilter=='all'?'on':''}">Everyone</button></div>${list.slice(0,refLimit).map(r=>refRow(r,false)).join('')||'<div class="empty">No referrals yet</div>'}${list.length>refLimit?`<button class="btn block" style="margin:10px 0 0" data-more="1">Show more (${list.length-refLimit} older)</button>`:''}</div>`;
 }
 
 function one(){
@@ -329,12 +333,39 @@ function one(){
 
 const li=(k,label,meta,ic)=>`<button class="li" data-sub="${k}"><span class="ic">${SV(ICON[ic])}</span><span class="grow">${label}<span class="lm">${meta}</span></span><span class="chev">›</span></button>`;
 function more(){
-  if(sub)return `<button class="back" data-sub="">‹ More</button>`+({chat,dir,docs:docsPage,about,admin,install})[sub]();
+  if(sub)return `<button class="back" data-sub="">‹ More</button>`+({chat,dir,docs:docsPage,about,admin,install,prior:priorPage})[sub]();
   return `<h1>More</h1><p class="sub">Everything else in one place.</p>
-  <div class="card">${li('install','Add app to home screen','Step-by-step for iPhone and Android','phone')}${can()?li('chat','Group chat','GroupMe, mirrored here','chat'):''}${li('dir','Member directory',`${members.length} members${can()?', with phone and email':''}`,'dir')}${li('docs','Forms and documents',docs.length?`${docs.length} file${docs.length>1?'s':''}`:'Bylaws, applications and more','doc')}${li('about',"About Breakfast 'n Business",'Our mission and how we meet','about')}</div>
+  <div class="card">${li('install','Add app to home screen','Step-by-step for iPhone and Android','phone')}${can()?li('chat','Group chat','GroupMe, mirrored here','chat'):''}${li('dir','Member directory',`${members.length} members${can()?', with phone and email':''}`,'dir')}${li('prior','Prior years','Closed business, referrals and one-to-ones by year','cal')}${li('docs','Forms and documents',docs.length?`${docs.length} file${docs.length>1?'s':''}`:'Bylaws, applications and more','doc')}${li('about',"About Breakfast 'n Business",'Our mission and how we meet','about')}</div>
   ${role==='admin'?`<h3 class="sec">Admin</h3><div class="card">${li('admin','Manage members','Add, edit and remove members','admin')}</div>`:''}
   ${can()?'':'<button class="btn block" data-tab="me">Member? Sign in</button>'}`;
 }
+async function loadPrior(){
+  const now=new Date().getFullYear(),years=[];for(let y=now-1;y>=2023;y--)years.push(y);
+  const res=await Promise.all(years.map(y=>sb.rpc('group_stats',{yr:y})));
+  prior=res.map((r,i)=>r.data||{year:years[i],closed_amount:0,won:0,referrals:0,one_to_ones:0,board:[]});
+  if(tab==='more'&&sub==='prior')render();
+}
+function top3(board,key,fmt){
+  const rows=(board||[]).map(b=>({n:b.name,f:b.active===false,v:+b[key]||0})).filter(r=>r.v>0).sort((a,b)=>b.v-a.v).slice(0,3);
+  return rows.map((r,i)=>`<div class="lb" style="padding:4px 0"><span class="r">${i+1}</span><span class="n" style="font-weight:500">${esc(r.n)}${r.f?' <span style="color:var(--mute)">(former)</span>':''}</span><span class="v">${fmt(r.v)}</span></div>`).join('')||'<div class="m">None logged</div>';
+}
+function priorPage(){
+  if(!prior){if(sb)loadPrior();return '<h1>Prior years</h1><p class="sub">Loading…</p>'}
+  if(!prior.length)return '<h1>Prior years</h1><p class="sub">Nothing from earlier years yet.</p>';
+  return `<h1>Prior years</h1><p class="sub">How the group did each year. The current year is on Home.</p>
+  ${prior.map(s=>`<h3 class="sec">${s.year}</h3><div class="card">
+   <div class="kpis" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:10px">
+    <div class="kpi" style="background:var(--yolk);color:#141414;padding:10px 12px"><b style="font-size:20px">${money(s.closed_amount)}</b><span style="color:#5c4410">Closed business</span></div>
+    <div class="kpi" style="background:var(--fill);padding:10px 12px"><b style="font-size:20px">${s.referrals}</b><span>Referrals</span></div>
+    <div class="kpi" style="background:var(--fill);padding:10px 12px"><b style="font-size:20px">${s.one_to_ones}</b><span>One-to-ones</span></div></div>
+   <div class="t" style="margin-top:6px">Most closed business received</div>${top3(s.board,'received',money)}
+   <div class="t" style="margin-top:10px">Most closed business generated</div>${top3(s.board,'generated',money)}
+   <div class="t" style="margin-top:10px">Most referrals given</div>${top3(s.board,'given',v=>v)}
+   <div class="t" style="margin-top:10px">Most one-to-ones</div>${top3(s.board,'o2o',v=>v)}
+  </div>`).join('')}
+  <p class="note">Before December 2026, entries came from the group's Jotform. Some closed business didn't name who passed the referral, so it counts in the totals but not under "generated."</p>`;
+}
+
 function about(){
   return `<div class="hero">${LOGO}</div>
   <h3 class="sec">Our mission</h3><div class="card"><p class="mission">${esc(MISSION)}</p></div>
@@ -356,7 +387,7 @@ function chat(){
 }
 function dirList(){
   const s=q.trim().toLowerCase();
-  return members.filter(m=>!s||[m.name,m.nick,m.biz,m.cat].join(' ').toLowerCase().includes(s)).map(m=>`<button class="li" data-contact="${m.id}">${AV(m,'lg')}<span class="grow">${esc(m.name)}${m.nick?` <span style="font-weight:400;color:var(--mute)">(${esc(m.nick)})</span>`:''}<span class="lm">${esc(m.cat)} · ${esc(m.biz)}</span></span><span class="chev">›</span></button>`).join('')||'<div class="empty">No one matches that search.</div>';
+  return members.filter(m=>!s||[m.name,m.nick,m.biz,m.cat].join(' ').toLowerCase().includes(s)).map(m=>`<button class="li" data-contact="${m.id}">${AV(m,'lg')}<span class="grow">${esc(m.name)}${m.nick?` <span style="font-weight:400;color:var(--mute)">(${esc(m.nick)})</span>`:''}<span class="lm">${esc(m.cat)} · ${esc(m.biz)}</span>${lifetime[m.id]?`<span class="lm" style="color:var(--accInk);font-weight:600">${lifetime[m.id].given} given · ${lifetime[m.id].received} received</span>`:''}</span><span class="chev">›</span></button>`).join('')||'<div class="empty">No one matches that search.</div>';
 }
 function dir(){
   return `<h1>Members</h1><p class="sub">${can()?'Tap anyone to call, text or email.':'One member per profession. Ask any of us for an introduction.'}</p>
@@ -373,7 +404,8 @@ function docsPage(){
 function admin(){
   return `<h1>Manage members</h1><p class="sub">Only emails on this list get member features. Anyone else, including people who scan the QR code, sees the visitor view. These details also fill the member directory.</p>
   <button class="btn block pri" data-editm="new">Add a member</button>
-  <div class="card"><h2>Active<small>${members.length} of 20</small></h2>${members.map(m=>`<div class="row" style="align-items:center">${AV(m,'lg')}<div class="grow"><div class="t">${esc(m.name)}${m.role==='admin'?' <span class="tag" style="margin:0 0 0 4px">Admin</span>':''}</div><div class="m">${esc(m.biz)}<br>${esc(m.email)} · <span style="white-space:nowrap">${esc(m.phone)}</span></div></div><button class="btn sm" data-editm="${m.id}">Edit</button></div>`).join('')}</div>`;
+  <div class="card"><h2>Active<small>${members.length} of 20</small></h2>${members.map(m=>`<div class="row" style="align-items:center">${AV(m,'lg')}<div class="grow"><div class="t">${esc(m.name)}${m.role==='admin'?' <span class="tag" style="margin:0 0 0 4px">Admin</span>':''}</div><div class="m">${esc(m.biz)}<br>${esc(m.email)} · <span style="white-space:nowrap">${esc(m.phone)}</span></div></div><button class="btn sm" data-editm="${m.id}">Edit</button></div>`).join('')}</div>
+  ${(()=>{const arch=everyone.filter(m=>!m.active);return arch.length?`<h3 class="sec">Archived</h3><div class="card"><div class="m" style="margin-bottom:4px">Former members. Their history still counts in the totals.</div>${arch.map(m=>`<div class="row" style="align-items:center">${AV(m,'lg')}<div class="grow"><div class="t">${esc(m.name)}</div><div class="m">${esc(m.biz)}</div></div><button class="btn sm" data-unarchive="${m.id}">Restore</button></div>`).join('')}</div>`:''})()}`;
 }
 const STEPSV={share:'<path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/>',add:'<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/>',dots:'<circle cx="12" cy="5" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="12" cy="19" r="1.3"/>'};
 const STEPS={ios:[['Open the app in Safari','It has to be Safari. If you tapped the link inside GroupMe, tap the compass icon or "Open in Safari" first.'],['Tap the Share button','The square with an arrow pointing up, at the bottom of the screen.','share'],['Tap "Add to Home Screen"',"Scroll down the list a little if you don't see it right away.",'add'],['Tap "Add"','Top right corner. The egg icon now sits on your home screen.'],['Open it from the egg icon','Tap your initials in the top right to set up your alerts.']],
@@ -439,11 +471,11 @@ function saveAlerts(){clearTimeout(alertSaveT);alertSaveT=setTimeout(async()=>{c
 
 function contact(id){
   const m=M(id);
-  if(!can()){sheet(m.name,`<div style="display:flex;gap:14px;align-items:center">${AV(m,'xxl')}<div class="m">${esc(m.cat)}<br>${esc(m.biz)}</div></div><p class="m" style="margin-top:12px">Contact details are for members. Visiting? Ask anyone at breakfast for an introduction.</p>`,null);return}
+  if(!can()){sheet(m.name,`<div style="display:flex;gap:14px;align-items:center">${AV(m,'xxl')}<div class="m">${esc(m.cat)}<br>${esc(m.biz)}${lifetime[id]?`<br><b style="color:var(--accInk)">${lifetime[id].given} referrals given · ${lifetime[id].received} received</b>`:''}</div></div><p class="m" style="margin-top:12px">Contact details are for members. Visiting? Ask anyone at breakfast for an introduction.</p>`,null);return}
   const tel=m.phone.replace(/\D/g,'');
   sheet(m.name,`<div style="display:flex;gap:14px;align-items:center">${AV(m,'xxl')}<div class="m">${m.nick?`Goes by ${esc(m.nick)}<br>`:''}${esc(m.cat)}<br>${esc(m.biz)}</div></div>
    <div class="acts" style="margin-top:14px">${tel?`<a class="btn pri" style="flex:1" href="tel:${tel}">Call</a><a class="btn" style="flex:1" href="sms:${tel}">Text</a>`:''}<a class="btn" style="flex:1" href="mailto:${esc(m.email)}">Email</a></div>
-   <div style="margin-top:12px"><div class="cline"><span class="m">Phone</span><span class="v">${esc(m.phone)}</span></div><div class="cline"><span class="m">Email</span><span class="v">${esc(m.email)}</span></div></div>
+   <div style="margin-top:12px"><div class="cline"><span class="m">Phone</span><span class="v">${esc(m.phone)}</span></div><div class="cline"><span class="m">Email</span><span class="v">${esc(m.email)}</span></div>${lifetime[id]?`<div class="cline"><span class="m">Lifetime referrals</span><span class="v">${lifetime[id].given} given · ${lifetime[id].received} received</span></div><div class="cline"><span class="m">Closed business received</span><span class="v">${money(lifetime[id].closed)}</span></div>`:''}</div>
    ${id!==ME?`<div class="acts"><button type="button" class="btn sm" data-newref="${id}">Pass ${esc(first(id))} a referral</button><button type="button" class="btn sm" data-new1="${id}">Log a 1-to-1</button></div>`:''}`,null);
 }
 
@@ -456,7 +488,8 @@ document.addEventListener('click',e=>{
   else if(d.auto){const a=autos.find(x=>x.key===d.auto);act(()=>must(sb.from('groupme_autos').update({enabled:!a.enabled}).eq('key',a.key)))}
   else if(d.theme){theme=d.theme;try{localStorage.setItem('bnb-theme',theme)}catch(e){}applyTheme();render()}
   else if(d.lb){lbCat=+d.lb;render()}
-  else if(d.rf){refFilter=d.rf;render()}
+  else if(d.rf){refFilter=d.rf;refLimit=40;render()}
+  else if(d.more){refLimit+=60;render()}
   else if(d.all){showAll=true;render()}
   else if(d.os){os=d.os;render()}
   else if(d.install){tab='more';sub='install';render();scrollTo(0,0)}
@@ -494,7 +527,7 @@ document.addEventListener('click',e=>{
     sheet(isNew?'Add a member':self?'My profile':'Edit member',`<div class="pedit"><span id="pPrev">${AV(m,'xxl')}</span><div><label class="btn sm" for="pPhoto" style="margin:0;color:var(--ink);font-size:14px">${m.photo?'Change photo':'Add a headshot'}</label><input id="pPhoto" type="file" accept="image/*" class="vh">${m.photo?'<button type="button" class="link" data-nophoto="1" style="display:block">Remove photo</button>':''}</div></div>
     <label for="mN">Full name</label><input id="mN" required value="${esc(m.name)}"><label for="mK">Nickname (optional)</label><input id="mK" value="${esc(m.nick)}" placeholder="What people call you"><label for="mC">Title</label><input id="mC" value="${esc(m.cat)}" placeholder="e.g. Realtor"><label for="mB">Company</label><input id="mB" value="${esc(m.biz)}"><label for="mP">Phone</label><input id="mP" type="tel" inputmode="tel" value="${esc(m.phone)}" placeholder="618-555-0100"><label for="mE">Email</label><input id="mE" type="email" inputmode="email" required value="${esc(m.email)}"><div class="m" style="margin-top:6px">This is also the email ${self?'you sign':'they sign'} in with.</div>
     ${role==='admin'&&!self?`<label for="mR">Access</label><select id="mR"><option value="member" ${m.role!=='admin'?'selected':''}>Member</option><option value="admin" ${m.role==='admin'?'selected':''}>Admin</option></select>`:''}
-    ${!isNew&&!self&&role==='admin'?`<button type="button" class="btn block" style="margin:16px 0 0;color:var(--lost)" data-rm="${m.id}">Remove from group</button>`:''}`,async f=>{
+    ${!isNew&&!self&&role==='admin'&&m.active?`<button type="button" class="btn block" style="margin:16px 0 0;color:var(--lost)" data-rm="${m.id}">Archive member</button><div class="m" style="margin-top:6px">Archiving removes their login and hides them from the directory. Their referrals and closed business stay in the totals, and you can restore them anytime.</div>`:''}`,async f=>{
       const v={name:f.mN.value.trim(),nick:f.mK.value.trim()||null,title:f.mC.value.trim()||null,company:f.mB.value.trim()||null,phone:f.mP.value.trim()||null,email:f.mE.value.trim().toLowerCase()};
       if(f.mR)v.role=f.mR.value;
       let id=m.id;
@@ -505,7 +538,8 @@ document.addEventListener('click',e=>{
       if(self&&v.email!==String(m.email).toLowerCase())toast('Email changed. Sign in with the new email next time.');
     })}
   else if(d.nophoto){pendingPhoto='remove';$('#pPrev').innerHTML=AV({name:$('#mN').value||'?'},'xxl')}
-  else if(d.rm){if(b.dataset.sure){act(()=>must(sb.from('members').update({active:false}).eq('id',d.rm)));closeSheet()}else{b.dataset.sure='1';b.textContent='Tap again to remove'}}
+  else if(d.rm){if(b.dataset.sure){act(()=>must(sb.from('members').update({active:false}).eq('id',d.rm)));closeSheet()}else{b.dataset.sure='1';b.textContent='Tap again to archive'}}
+  else if(d.unarchive)act(()=>must(sb.from('members').update({active:true}).eq('id',d.unarchive)));
   else if(d.upload)sheet('Upload a document',`<label for="dT">Title</label><input id="dT" required placeholder="e.g. Bylaws"><label for="dC">Category</label><select id="dC">${opt(DOCCATS,'Governance')}</select><label for="dF">File</label><input id="dF" type="file" required accept=".pdf,.doc,.docx,.png,.jpg,.jpeg"><label for="dV">Who can see it</label><select id="dV"><option value="Members">Members only</option><option value="Everyone">Everyone, including visitors</option></select>`,async f=>{
       const file=f.dF.files[0];if(!file)throw new Error('Choose a file');
       const bucket=f.dV.value==='Everyone'?'docs-public':'docs-members',path=`${Date.now()}-${file.name.replace(/[^\w.\-]+/g,'_')}`;
