@@ -18,7 +18,7 @@
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{background:var(--bg)}
-body{color:var(--ink);font:16px/1.45 Inter,-apple-system,system-ui,sans-serif;margin:0;overflow-x:clip}
+body{color:var(--ink);font:16px/1.45 Inter,-apple-system,system-ui,sans-serif;margin:0;overflow-x:clip;padding-top:env(safe-area-inset-top,0px)}
 [hidden]{display:none!important}
 .wrap{max-width:600px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--bar);z-index:6}
@@ -229,7 +229,7 @@ async function loadAll(){
       }else notOnRoster=true;
     }
   }catch(e){toast('Could not load: '+(e.message||e))}
-  loaded=true;render();
+  const firstLoad=!loaded;loaded=true;render();if(firstLoad)scrollTo(0,0);
 }
 
 // ---------- UI pieces ----------
