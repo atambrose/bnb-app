@@ -91,6 +91,13 @@ label{display:block;font-size:13px;font-weight:600;color:var(--mute);margin:12px
 .pedit{display:flex;gap:14px;align-items:center;margin-top:8px}
 .vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}
 .soon{font-size:11px;font-weight:700;background:var(--yolkSoft);color:var(--accInk);border-radius:6px;padding:2px 7px;margin-left:8px;vertical-align:2px;white-space:nowrap}
+.msgs{display:flex;flex-direction:column;gap:12px}
+.msg{display:flex;gap:8px;align-items:flex-end}
+.av.bot{background:var(--yolk);color:#141414}
+.bub{background:var(--fill);border-radius:18px 18px 18px 5px;padding:8px 12px;font-size:15px;overflow-wrap:anywhere}
+.bub .who{font-size:12px;font-weight:600;color:var(--mute);display:flex;gap:8px}
+.bub.botb{background:var(--yolkSoft)}
+.daysep{text-align:center;font-size:12px;font-weight:600;color:var(--mute)}
 .cmd{font-family:ui-monospace,Menlo,monospace;font-size:13px;background:var(--fill);border-radius:6px;padding:1px 6px}
 .sw{position:relative;width:51px;height:31px;border-radius:16px;border:0;background:var(--fill);cursor:pointer;flex:none;transition:background .2s}
 .sw::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.25);transition:left .2s}
@@ -144,8 +151,10 @@ nav.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--bar
 <script>
 // ================= SETTINGS: paste your two Supabase values here =================
 const CONFIG = {
-  url: 'https://qcmujqhudjexogwpktzz.supabase.co',      // Supabase > Project Settings > API > Project URL
-  key: 'sb_publishable_YyZmdPhrVeayvavBMMZkmA_ZB8ut62E',  // Supabase > Project Settings > API Keys > Publishable key (or legacy "anon" key)
+  url: 'https://qcmujqhudjexogwpktzz.supabase.co',          // Supabase > Project Settings > API > Project URL
+  key: 'sb_publishable_YyZmdPhrVeayvavBMMZkmA_ZB8ut62E',  // Supabase > Project Settings > API Keys > Publishable key
+  groupmeUrl: 'https://web.groupme.com/chats',
+  google: false,   // change to true after Google sign-in is set up in Supabase
   place: 'Strano office, Carlisle Ave, Belleville',
   mapSearch: 'Strano, Carlisle Ave, Belleville, IL',
   firstYear: 2027
@@ -163,7 +172,7 @@ const MAPQ=encodeURIComponent(CONFIG.mapSearch);
 const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const todayISO=()=>iso(new Date());
 const configured=!/PASTE_/.test(CONFIG.url+CONFIG.key);
-const sb=configured&&window.supabase?window.supabase.createClient(CONFIG.url,CONFIG.key):null;
+const sb=configured&&window.supabase?window.supabase.createClient(CONFIG.url.trim().replace(/\/rest\/v1\/?$/,'').replace(/\/$/,''),CONFIG.key.trim()):null;
 
 // 1st and 3rd Tuesdays; 3rd Tuesday of Mar, Jun, Sep, Dec runs to 10:45
 const meetings=[];
@@ -171,7 +180,7 @@ for(let y=CONFIG.firstYear;y<=Math.max(CONFIG.firstYear,new Date().getFullYear()
 
 // ---------- state ----------
 let session=null,ME=null,role='visitor',notOnRoster=false,loaded=false;
-let everyone=[],members=[],referrals=[],o2o=[],speakers={},rsvps={},subs={},visitors={},docs=[],stats=null;
+let everyone=[],members=[],referrals=[],o2o=[],speakers={},rsvps={},subs={},visitors={},docs=[],stats=null,chatMsgs=[],autos=[];
 let tab='home',sub='',lbCat=0,refFilter='mine',showAll=false,q='',linkSent='';
 let theme='auto';try{theme=localStorage.getItem('bnb-theme')||'auto'}catch(e){}
 let pendingPhoto=null,os=/android/i.test(navigator.userAgent)?'and':'ios',installPrompt=null;
@@ -210,7 +219,8 @@ async function loadAll(){
       const me=(full||[]).find(m=>String(m.email).toLowerCase()===email&&m.active);
       if(me){
         ME=me.id;role=me.role;everyone=full.map(mapM);members=everyone.filter(m=>m.active);
-        const [rf,oo,rs,vs,ap]=await Promise.all([sb.from('referrals').select('*').order('created_at',{ascending:false}),sb.from('one_to_ones').select('*').order('met_on',{ascending:false}),sb.from('rsvps').select('*'),sb.from('visitors').select('*'),sb.from('alert_prefs').select('*').eq('member_id',ME).maybeSingle()]);
+        const [rf,oo,rs,vs,ap,gm,ga]=await Promise.all([sb.from('referrals').select('*').order('created_at',{ascending:false}),sb.from('one_to_ones').select('*').order('met_on',{ascending:false}),sb.from('rsvps').select('*'),sb.from('visitors').select('*'),sb.from('alert_prefs').select('*').eq('member_id',ME).maybeSingle(),sb.from('groupme_messages').select('*').order('created_at',{ascending:false}).limit(80),sb.from('groupme_autos').select('*').order('sort')]);
+        chatMsgs=(gm.data||[]).reverse();autos=ga.data||[];
         referrals=(rf.data||[]).map(r=>({id:r.id,from:r.from_member,to:r.to_member,prospect:r.prospect,note:r.note||'',status:r.status,amount:+r.amount||0,reason:r.lost_reason||'',date:r.created_at}));
         o2o=(oo.data||[]).map(o=>({id:o.id,a:o.member_a,b:o.member_b,date:o.met_on,by:o.created_by}));
         (rs.data||[]).forEach(r=>{(rsvps[r.meeting_date]=rsvps[r.meeting_date]||{})[r.member_id]=r.status;if(r.status==='no')(subs[r.meeting_date]=subs[r.meeting_date]||{})[r.member_id]={name:r.guest_name,biz:r.guest_company,email:r.guest_email}});
@@ -314,7 +324,7 @@ const li=(k,label,meta,ic)=>`<button class="li" data-sub="${k}"><span class="ic"
 function more(){
   if(sub)return `<button class="back" data-sub="">‹ More</button>`+({chat,dir,docs:docsPage,about,admin,install})[sub]();
   return `<h1>More</h1><p class="sub">Everything else in one place.</p>
-  <div class="card">${li('install','Add app to home screen','Step-by-step for iPhone and Android','phone')}${can()?li('chat','Group chat','GroupMe connection, coming soon','chat'):''}${li('dir','Member directory',`${members.length} members${can()?', with phone and email':''}`,'dir')}${li('docs','Forms and documents',docs.length?`${docs.length} file${docs.length>1?'s':''}`:'Bylaws, applications and more','doc')}${li('about',"About Breakfast 'n Business",'Our mission and how we meet','about')}</div>
+  <div class="card">${li('install','Add app to home screen','Step-by-step for iPhone and Android','phone')}${can()?li('chat','Group chat','GroupMe, mirrored here','chat'):''}${li('dir','Member directory',`${members.length} members${can()?', with phone and email':''}`,'dir')}${li('docs','Forms and documents',docs.length?`${docs.length} file${docs.length>1?'s':''}`:'Bylaws, applications and more','doc')}${li('about',"About Breakfast 'n Business",'Our mission and how we meet','about')}</div>
   ${role==='admin'?`<h3 class="sec">Admin</h3><div class="card">${li('admin','Manage members','Add, edit and remove members','admin')}</div>`:''}
   ${can()?'':'<button class="btn block" data-tab="me">Member? Sign in</button>'}`;
 }
@@ -324,9 +334,18 @@ function about(){
   <h3 class="sec">When and where</h3><div class="card"><div class="t">1st and 3rd Tuesdays, 9:00 to 10:00 AM</div><div class="m">${esc(CONFIG.place)}. Guests are always welcome.</div><div class="acts"><button class="btn sm" data-map="1">${ICONPIN}Directions</button><button class="btn sm" data-tab="cal">See the calendar</button></div></div>`;
 }
 function chat(){
-  return `<h1>Group chat<span class="soon">Coming soon</span></h1><p class="sub">Your GroupMe conversation will show here, and the app will post reminders and closed-won shoutouts to the group.</p>
-  <div class="card"><div class="empty" style="text-align:center">Messages from the group show here once GroupMe is connected.</div></div>
-  <h3 class="sec">Planned: log from GroupMe</h3><div class="card"><div class="row"><div class="grow"><span class="cmd">/ref Name - what they need</span><div class="m">Passes a referral to that member</div></div></div><div class="row"><div class="grow"><span class="cmd">/121 Name</span><div class="m">Logs a one-to-one with that member</div></div></div></div>`;
+  let day='';
+  const msgs=chatMsgs.map(c=>{
+    const dt=new Date(c.created_at),d=dt.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
+    const sep=d!==day?`<div class="daysep">${esc(d)}</div>`:'';day=d;
+    const bot=c.sender_type==='bot',av=c.avatar_url?`<span class="av"><img src="${esc(c.avatar_url)}" alt=""></span>`:`<span class="av ${bot?'bot':''}">${esc(ini(c.sender_name))}</span>`;
+    const txt=esc(c.text).replace(/^(\/ref|\/121)/i,'<span class="cmd">$1</span>');
+    return `${sep}<div class="msg">${av}<div class="bub ${bot?'botb':''}"><div class="who">${esc(c.sender_name)}<span>${dt.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})}</span></div>${txt}</div></div>`}).join('');
+  return `<h1>Group chat</h1><p class="sub">Your GroupMe conversation, mirrored here.</p>
+  <div class="card"><div class="msgs">${msgs||'<div class="empty" style="text-align:center">New GroupMe messages show up here once the bot is in the group.</div>'}</div>
+   <a class="btn pri block" style="margin:16px 0 0" href="${esc(CONFIG.groupmeUrl)}" target="_blank" rel="noopener">Reply in GroupMe</a></div>
+  <h3 class="sec">Log from GroupMe</h3><div class="card"><div class="row"><div class="grow"><span class="cmd">/ref Name - who and what they need</span><div class="m">Passes a referral to that member</div></div></div><div class="row"><div class="grow"><span class="cmd">/121 Name</span><div class="m">Logs a one-to-one with that member</div></div></div></div>
+  ${autos.length?`<h3 class="sec">What the app posts to GroupMe</h3><div class="card">${autos.map(a=>`<div class="row" style="align-items:center"><div class="grow"><div class="t">${esc(a.label)}</div><div class="m">${esc(a.detail)}</div></div>${role==='admin'?`<button class="sw ${a.enabled?'on':''}" role="switch" aria-checked="${a.enabled}" aria-label="${esc(a.label)}" data-auto="${esc(a.key)}"></button>`:`<span class="pill">${a.enabled?'On':'Off'}</span>`}</div>`).join('')}</div>`:''}`;
 }
 function dirList(){
   const s=q.trim().toLowerCase();
@@ -368,8 +387,8 @@ function me(){
   if(!can()){
     if(notOnRoster)return `<h1>Not on the list yet</h1><p class="sub">You're signed in as <b>${esc(session.user.email)}</b>, but that email isn't on the member list.</p><div class="card"><div class="m">Ask an admin to add this exact email, or sign out and sign in with the email the group has for you.</div></div><button class="btn block" data-signout="1">Sign out</button>${appear}`;
     return `<h1>Sign in</h1><p class="sub">For Breakfast 'n Business members. Visitors don't need an account.</p>
-   <div class="card"><button class="btn block" data-google="1"><svg width="18" height="18" viewBox="0 0 24 24"><path fill="#4285F4" d="M22 12.2c0-.7-.1-1.4-.2-2H12v3.9h5.6a4.8 4.8 0 0 1-2.1 3.1v2.6h3.4c2-1.8 3.1-4.5 3.1-7.6z"/><path fill="#34A853" d="M12 22c2.8 0 5.2-.9 6.9-2.5l-3.4-2.6c-.9.6-2.1 1-3.5 1-2.7 0-5-1.8-5.8-4.3H2.7v2.7A10 10 0 0 0 12 22z"/><path fill="#FBBC05" d="M6.2 13.6a6 6 0 0 1 0-3.8V7.1H2.7a10 10 0 0 0 0 9.2z"/><path fill="#EA4335" d="M12 5.9c1.5 0 2.9.5 4 1.5l3-3A10 10 0 0 0 2.7 7.1l3.5 2.7C7 7.7 9.3 5.9 12 5.9z"/></svg>Sign in with Google</button>
-   ${linkSent?`<div class="t" style="margin-top:6px">Check your email</div><div class="m">We sent a sign-in link to ${esc(linkSent)}. Open it on this phone.</div>`:`<label for="em">Or get a sign-in link by email</label><input id="em" type="email" inputmode="email" autocomplete="email" placeholder="you@business.com"><button class="btn block" style="margin:10px 0 0" data-emaillink="1">Email me a link</button>`}</div>${appear}`;
+   <div class="card">${CONFIG.google?`<button class="btn block" data-google="1"><svg width="18" height="18" viewBox="0 0 24 24"><path fill="#4285F4" d="M22 12.2c0-.7-.1-1.4-.2-2H12v3.9h5.6a4.8 4.8 0 0 1-2.1 3.1v2.6h3.4c2-1.8 3.1-4.5 3.1-7.6z"/><path fill="#34A853" d="M12 22c2.8 0 5.2-.9 6.9-2.5l-3.4-2.6c-.9.6-2.1 1-3.5 1-2.7 0-5-1.8-5.8-4.3H2.7v2.7A10 10 0 0 0 12 22z"/><path fill="#FBBC05" d="M6.2 13.6a6 6 0 0 1 0-3.8V7.1H2.7a10 10 0 0 0 0 9.2z"/><path fill="#EA4335" d="M12 5.9c1.5 0 2.9.5 4 1.5l3-3A10 10 0 0 0 2.7 7.1l3.5 2.7C7 7.7 9.3 5.9 12 5.9z"/></svg>Sign in with Google</button>`:''}
+   ${linkSent?`<div class="t">Check your email</div><div class="m">We sent a sign-in code to ${esc(linkSent)}. It comes from Breakfast 'n Business. Check spam if you don't see it.</div><label for="otp">Enter the code from the email</label><input id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="123456" style="font-size:22px;letter-spacing:.2em;text-align:center"><button class="btn block pri" style="margin:10px 0 0" data-verify="1">Sign in</button><button class="link" data-reset="1">Use a different email or send a new code</button>`:`<label for="em" ${CONFIG.google?'':'style="margin-top:0"'}>${CONFIG.google?'Or sign in with your email':'Your email'}</label><input id="em" type="email" inputmode="email" autocomplete="email" placeholder="you@business.com"><button class="btn block pri" style="margin:10px 0 0" data-emaillink="1">Email me a sign-in code</button>`}</div>${appear}`;
   }
   const u=M(ME);
   return `<div class="card" style="display:flex;gap:12px;align-items:center">${AV(u,'xl')}<div class="grow"><div class="t" style="font-size:18px">${esc(u.name)}</div><div class="m">${esc(u.cat)}${u.cat&&u.biz?', ':''}${esc(u.biz)}<br>${esc(u.phone)}</div></div><button class="btn sm" data-editm="${ME}">Edit</button></div>
@@ -426,7 +445,8 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.close)closeSheet();
   else if(d.tab){closeSheet();go(d.tab)}
-  else if(d.sub!==undefined){sub=d.sub;q='';render();scrollTo(0,0)}
+  else if(d.sub!==undefined){sub=d.sub;q='';render();scrollTo(0,0);if(sub==='chat')loadAll()}
+  else if(d.auto){const a=autos.find(x=>x.key===d.auto);act(()=>must(sb.from('groupme_autos').update({enabled:!a.enabled}).eq('key',a.key)))}
   else if(d.theme){theme=d.theme;try{localStorage.setItem('bnb-theme',theme)}catch(e){}applyTheme();render()}
   else if(d.lb){lbCat=+d.lb;render()}
   else if(d.rf){refFilter=d.rf;render()}
@@ -436,6 +456,8 @@ document.addEventListener('click',e=>{
   else if(d.doinstall&&installPrompt){installPrompt.prompt();installPrompt=null}
   else if(d.google)sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:redirect()}}).then(({error})=>error&&toast(error.message));
   else if(d.emaillink){const em=$('#em').value.trim();if(!/^\S+@\S+\.\S+$/.test(em)){toast('Enter your email address');return}b.disabled=true;sb.auth.signInWithOtp({email:em,options:{emailRedirectTo:redirect()}}).then(({error})=>{b.disabled=false;if(error)toast(error.message);else{linkSent=em;render()}})}
+  else if(d.verify){const code=($('#otp').value||'').replace(/\D/g,'');if(code.length<6){toast('Enter the code from the email');return}b.disabled=true;b.textContent='Signing in…';sb.auth.verifyOtp({email:linkSent,token:code,type:'email'}).then(({error})=>{b.disabled=false;b.textContent='Sign in';if(error){toast(/expired|invalid/i.test(error.message)?'That code is wrong or expired. Send a new one.':error.message);return}linkSent='';tab='home'})}
+  else if(d.reset){linkSent='';render()}
   else if(d.signout){sb.auth.signOut().then(()=>{linkSent='';tab='home';})}
   else if(d.push){push=!push;saveAlerts();render()}
   else if(d.alert){ALERTS[d.alert].on=!ALERTS[d.alert].on;saveAlerts();render()}
