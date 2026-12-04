@@ -180,7 +180,7 @@ for(let y=CONFIG.firstYear;y<=Math.max(CONFIG.firstYear,new Date().getFullYear()
 
 // ---------- state ----------
 let session=null,ME=null,role='visitor',notOnRoster=false,loaded=false;
-let everyone=[],members=[],referrals=[],o2o=[],speakers={},rsvps={},subs={},visitors={},docs=[],stats=null,chatMsgs=[],autos=[];
+let everyone=[],members=[],referrals=[],o2o=[],speakers={},rsvps={},subs={},visitors={},docs=[],stats=null,chatMsgs=[],autos=[],cancels={};
 let tab='home',sub='',lbCat=0,refFilter='mine',showAll=false,q='',linkSent='';
 let theme='auto';try{theme=localStorage.getItem('bnb-theme')||'auto'}catch(e){}
 let pendingPhoto=null,os=/android/i.test(navigator.userAgent)?'and':'ios',installPrompt=null;
@@ -207,7 +207,8 @@ const must=async p=>{const{data,error}=await p;if(error)throw error;return data}
 // ---------- load everything ----------
 async function loadAll(){
   try{
-    const [dir,sp,st,dc]=await Promise.all([sb.from('member_directory').select('*').order('name'),sb.from('speakers').select('*'),sb.rpc('group_stats'),sb.from('documents').select('*').order('created_at',{ascending:false})]);
+    const [dir,sp,st,dc,mc]=await Promise.all([sb.from('member_directory').select('*').order('name'),sb.from('speakers').select('*'),sb.rpc('group_stats'),sb.from('documents').select('*').order('created_at',{ascending:false}),sb.from('meeting_cancellations').select('*')]);
+    cancels={};(mc.data||[]).forEach(c=>cancels[c.meeting_date]=c.reason||'');
     everyone=(dir.data||[]).map(mapM);members=everyone;
     speakers={};(sp.data||[]).forEach(r=>speakers[r.meeting_date]=r.member_id);
     stats=st.data||null;
@@ -238,7 +239,12 @@ const ICON={home:'<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 
 const ICONPIN='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" style="margin-right:5px;flex:none"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
 const mon=d=>d.toLocaleString('en-US',{month:'short'}).toUpperCase();
 const upcoming=()=>meetings.filter(m=>m.key>=todayISO());
-const nextMeeting=()=>upcoming()[0]||meetings[0];
+const nextMeeting=()=>upcoming().find(m=>!(m.key in cancels))||meetings[0];
+function adminBlock(m){
+  if(role!=='admin')return '';
+  if(m.key in cancels)return `<div class="acts"><button class="btn sm" data-restore="${m.key}">Put meeting back on</button></div>`;
+  return `<div><button class="link" data-madmin="${m.key}">Admin options</button></div>`;
+}
 const going=k=>Object.values(rsvps[k]||{}).filter(v=>v==='yes').length;
 
 function chrome(){
@@ -289,8 +295,9 @@ function cal(){
   return `<h1>Calendar</h1><p class="sub">1st and 3rd Tuesdays, 9:00 to 10:00 AM at the ${esc(CONFIG.place)}. The last meeting of each quarter runs to 10:45 for members.</p>
   <div class="card">${list.map(m=>{
     const sp=speakers[m.key],vs=visitors[m.key]||[],g=going(m.key),gs=Object.keys(subs[m.key]||{}).length+vs.length;
+    if(m.key in cancels)return `<div class="row" style="opacity:.75"><div class="date"><span>${mon(m.dt)}</span><b>${m.dt.getDate()}</b></div><div class="grow"><div class="t" style="text-decoration:line-through">Breakfast meeting</div><span class="pill p-Lost">Canceled</span>${cancels[m.key]?`<div class="m" style="margin-top:4px">${esc(cancels[m.key])}</div>`:''}${adminBlock(m)}</div></div>`;
     return `<div class="row"><div class="date ${m===nm?'next':''}"><span>${mon(m.dt)}</span><b>${m.dt.getDate()}</b></div><div class="grow"><div class="t">${sp?esc(M(sp).name)+' speaking':'<span class="m">Speaker slot open</span>'}</div><div class="m">${m.ext?'9:00 to 10:45 AM':'9:00 to 10:00 AM'}${can()&&g?` · ${g} going`:''}${can()&&gs?` · ${gs} guest${gs>1?'s':''}`:''}</div>${m.ext?'<span class="tag">Member business meeting after</span>':''}
-    <div><button class="link" data-map="1">${ICONPIN}${esc(CONFIG.place)}</button></div>${can()?rsvpBlock(m):''}</div></div>`}).join('')}
+    <div><button class="link" data-map="1">${ICONPIN}${esc(CONFIG.place)}</button></div>${can()?rsvpBlock(m):''}${adminBlock(m)}</div></div>`}).join('')}
   ${showAll||up.length<=6?'':`<button class="btn block" style="margin:8px 0 0" data-all="1">Show all upcoming</button>`}</div>
   ${can()?'':'<p class="note">Members can RSVP, sign up to speak and bring visitors.</p>'}`;
 }
@@ -463,6 +470,11 @@ document.addEventListener('click',e=>{
   else if(d.alert){ALERTS[d.alert].on=!ALERTS[d.alert].on;saveAlerts();render()}
   else if(d.conf)act(()=>must(sb.from('referrals').update({status:'Confirmed'}).eq('id',d.conf)));
   else if(d.sp)act(async()=>{await must(sb.from('speakers').insert({meeting_date:d.sp,member_id:ME}));await must(sb.from('rsvps').upsert({meeting_date:d.sp,member_id:ME,status:'yes',guest_name:null,guest_company:null,guest_email:null}))});
+  else if(d.assign){const k=d.assign,cur=speakers[k];sheet(cur?'Change speaker':'Assign speaker',`<div class="m">${esc(meetings.find(x=>x.key===k).dt.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'}))}</div><label for="aS">Speaker</label><select id="aS">${members.map(m=>`<option value="${m.id}" ${m.id===cur?'selected':''}>${esc(m.name)}, ${esc(m.biz)}</option>`).join('')}</select>`,async f=>{if(cur)await must(sb.from('speakers').delete().eq('meeting_date',k));await must(sb.from('speakers').insert({meeting_date:k,member_id:f.aS.value}))})}
+  else if(d.madmin){const k=d.madmin,sp=speakers[k];sheet('Admin options',`<div class="m">${esc(meetings.find(x=>x.key===k).dt.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'}))}${sp?` · ${esc(M(sp).name)} speaking`:' · Speaker slot open'}</div><button type="button" class="btn block" style="margin:14px 0 8px" data-assign="${k}">${sp?'Change speaker':'Assign a speaker'}</button>${sp?`<button type="button" class="btn block" style="margin:0 0 8px" data-unassign="${k}">Remove speaker</button>`:''}<button type="button" class="btn block" style="margin:0;color:var(--lost)" data-cancel="${k}">Cancel this meeting</button>`,null)}
+  else if(d.unassign){closeSheet();act(()=>must(sb.from('speakers').delete().eq('meeting_date',d.unassign)))}
+  else if(d.cancel){const k=d.cancel;sheet('Cancel meeting',`<div class="m">${esc(meetings.find(x=>x.key===k).dt.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'}))}. Members see it marked canceled, and GroupMe gets a heads-up.</div><label for="cR">Reason (optional)</label><input id="cR" placeholder="e.g. Office closed for the holiday">`,async f=>{await must(sb.from('meeting_cancellations').insert({meeting_date:k,reason:f.cR.value.trim()||null}))})}
+  else if(d.restore)act(()=>must(sb.from('meeting_cancellations').delete().eq('meeting_date',d.restore)));
   else if(d.unsp)act(()=>must(sb.from('speakers').delete().eq('meeting_date',d.unsp)));
   else if(d.rmv)act(()=>must(sb.from('visitors').delete().eq('id',d.rmv)));
   else if(d.rm1)act(()=>must(sb.from('one_to_ones').delete().eq('id',d.rm1)));
