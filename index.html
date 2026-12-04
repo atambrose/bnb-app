@@ -115,6 +115,11 @@ label{display:block;font-size:13px;font-weight:600;color:var(--mute);margin:12px
 .li .lm{display:block;font-weight:400;font-size:13px;color:var(--mute)}
 .li .chev{color:var(--mute);margin-left:auto;font-size:20px;font-weight:400}
 .ft{width:38px;height:46px;border-radius:6px;background:var(--fill);display:grid;place-items:center;font:700 10px Inter,sans-serif;color:var(--accInk);flex:none;border:1px solid var(--line)}
+.pboxes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.pbox{border:0;border-radius:14px;background:var(--fill);color:var(--ink);padding:10px 12px;text-align:left;cursor:pointer;font:inherit}
+.pbox b{display:block;font-size:20px;font-weight:800;letter-spacing:-.02em;white-space:nowrap}
+.pbox span{display:block;font-size:13px;color:var(--mute);line-height:1.25}
+.pbox.on{background:var(--yolk);color:#141414}.pbox.on span{color:#5c4410}
 .cline{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:.5px solid var(--line)}
 .cline .v{font-weight:600;overflow-wrap:anywhere}
 .search{margin-bottom:12px;background:var(--card)}
@@ -345,24 +350,26 @@ async function loadPrior(){
   prior=res.map((r,i)=>r.data||{year:years[i],closed_amount:0,won:0,referrals:0,one_to_ones:0,board:[]});
   if(tab==='more'&&sub==='prior')render();
 }
-function top3(board,key,fmt){
-  const rows=(board||[]).map(b=>({n:b.name,f:b.active===false,v:+b[key]||0})).filter(r=>r.v>0).sort((a,b)=>b.v-a.v).slice(0,3);
+const priorSel={};
+function top3(board,key,fmt,n=3){
+  const rows=(board||[]).map(b=>({n:b.name,f:b.active===false,v:+b[key]||0})).filter(r=>r.v>0).sort((a,b)=>b.v-a.v).slice(0,n);
   return rows.map((r,i)=>`<div class="lb" style="padding:4px 0"><span class="r">${i+1}</span><span class="n" style="font-weight:500">${esc(r.n)}${r.f?' <span style="color:var(--mute)">(former)</span>':''}</span><span class="v">${fmt(r.v)}</span></div>`).join('')||'<div class="m">None logged</div>';
 }
 function priorPage(){
   if(!prior){if(sb)loadPrior();return '<h1>Prior years</h1><p class="sub">Loading…</p>'}
   if(!prior.length)return '<h1>Prior years</h1><p class="sub">Nothing from earlier years yet.</p>';
   return `<h1>Prior years</h1><p class="sub">How the group did each year. The current year is on Home.</p>
-  ${prior.map(s=>`<h3 class="sec">${s.year}</h3><div class="card">
-   <div class="kpis" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:10px">
-    <div class="kpi" style="background:var(--yolk);color:#141414;padding:10px 12px"><b style="font-size:20px">${money(s.closed_amount)}</b><span style="color:#5c4410">Closed business</span></div>
-    <div class="kpi" style="background:var(--fill);padding:10px 12px"><b style="font-size:20px">${s.referrals}</b><span>Referrals</span></div>
-    <div class="kpi" style="background:var(--fill);padding:10px 12px"><b style="font-size:20px">${s.one_to_ones}</b><span>One-to-ones</span></div></div>
-   <div class="t" style="margin-top:6px">Most closed business received</div>${top3(s.board,'received',money)}
-   <div class="t" style="margin-top:10px">Most closed business generated</div>${top3(s.board,'generated',money)}
-   <div class="t" style="margin-top:10px">Most referrals given</div>${top3(s.board,'given',v=>v)}
-   <div class="t" style="margin-top:10px">Most one-to-ones</div>${top3(s.board,'o2o',v=>v)}
-  </div>`).join('')}
+  ${prior.map(s=>{
+    const sel=priorSel[s.year]||'closed',num=v=>v;
+    const box=(k,val,label)=>`<button class="pbox ${sel===k?'on':''}" data-pt="${s.year}|${k}" aria-pressed="${sel===k}"><b>${val}</b><span>${label}</span></button>`;
+    const body=sel==='closed'
+      ?`<div class="t">Most closed business received</div>${top3(s.board,'received',money,5)}<div class="t" style="margin-top:10px">Most closed business generated</div>${top3(s.board,'generated',money,5)}`
+      :sel==='refs'
+      ?`<div class="t">Most referrals given</div>${top3(s.board,'given',num,5)}<div class="t" style="margin-top:10px">Most referrals received</div>${s.board&&s.board[0]&&'ref_received' in s.board[0]?top3(s.board,'ref_received',num,5):'<div class="m">Run stats-v2.sql to see this.</div>'}`
+      :`<div class="t">Most one-to-ones</div>${top3(s.board,'o2o',num,10)}`;
+    return `<h3 class="sec">${s.year}</h3><div class="card">
+   <div class="pboxes">${box('closed',money(s.closed_amount),'Closed business')}${box('refs',s.referrals,'Referrals')}${box('o2o',s.one_to_ones,'One-to-ones')}</div>
+   ${body}</div>`}).join('')}
   <p class="note">Before December 2026, entries came from the group's Jotform. Some closed business didn't name who passed the referral, so it counts in the totals but not under "generated."</p>`;
 }
 
@@ -490,6 +497,7 @@ document.addEventListener('click',e=>{
   else if(d.lb){lbCat=+d.lb;render()}
   else if(d.rf){refFilter=d.rf;refLimit=40;render()}
   else if(d.more){refLimit+=60;render()}
+  else if(d.pt){const[y,k]=d.pt.split('|');priorSel[y]=k;render()}
   else if(d.all){showAll=true;render()}
   else if(d.os){os=d.os;render()}
   else if(d.install){tab='more';sub='install';render();scrollTo(0,0)}
