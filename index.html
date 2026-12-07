@@ -219,7 +219,7 @@ const must=async p=>{const{data,error}=await p;if(error)throw error;return data}
 async function loadAll(){
   try{
     const [dir,sp,st,dc,mc,lt]=await Promise.all([sb.from('member_directory').select('*').order('name'),sb.from('speakers').select('*'),sb.rpc('group_stats'),sb.from('documents').select('*').order('created_at',{ascending:false}),sb.from('meeting_cancellations').select('*'),sb.rpc('member_lifetime')]);
-    lifetime={};(lt.data||[]).forEach(x=>lifetime[x.id]=x);
+    lifetime={};(Array.isArray(lt.data)?lt.data:[]).forEach(x=>lifetime[x.id]=x);
     cancels={};(mc.data||[]).forEach(c=>cancels[c.meeting_date]=c.reason||'');
     everyone=(dir.data||[]).map(mapM);members=everyone;
     speakers={};(sp.data||[]).forEach(r=>speakers[r.meeting_date]=r.member_id);
@@ -245,6 +245,7 @@ async function loadAll(){
   }catch(e){toast('Could not load: '+(e.message||e))}
   const firstLoad=!loaded;loaded=true;render();if(firstLoad)scrollTo(0,0);
   const u=ME&&M(ME);if(u&&u.hasCol&&!u.confirmed&&!welcomed&&$('#sheetBg').hidden){welcomed=true;editMember(ME,true)}
+  if(firstLoad&&!session&&!guestRecent()&&$('#sheetBg').hidden)showWelcome();
 }
 
 // ---------- UI pieces ----------
@@ -612,7 +613,7 @@ function render(){
 // ---------- sheets, toasts, writes ----------
 let onSheet=null,toastT;
 function toast(msg){const t=$('#toast');t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,4000)}
-const sheet=(title,body,fn)=>{$('#shT').textContent=title;$('#sheetForm').innerHTML=body+`<div class="acts" style="margin-top:18px"><button type="button" class="btn" data-close="1" style="flex:1">${fn?'Cancel':'Close'}</button>${fn?'<button class="btn pri" style="flex:1">Save</button>':''}</div>`;onSheet=fn;$('#sheetBg').hidden=false};
+const sheet=(title,body,fn,bare)=>{$('#shT').textContent=title;$('#sheetForm').innerHTML=body+(bare?'':`<div class="acts" style="margin-top:18px"><button type="button" class="btn" data-close="1" style="flex:1">${fn?'Cancel':'Close'}</button>${fn?'<button class="btn pri" style="flex:1">Save</button>':''}</div>`);onSheet=fn;$('#sheetBg').hidden=false};
 const closeSheet=()=>{$('#sheetBg').hidden=true;onSheet=null};
 const memOpts=sel=>members.filter(m=>m.id!==ME).map(m=>`<option value="${m.id}" ${m.id===sel?'selected':''}>${esc(m.name)}, ${esc(m.biz)}</option>`).join('');
 const root=document.documentElement;
@@ -641,6 +642,13 @@ function contact(id){
    ${id!==ME?`<div class="acts"><button type="button" class="btn sm" data-newref="${id}">Pass ${esc(first(id))} a referral</button><button type="button" class="btn sm" data-new1="${id}">Log a 1-to-1</button></div>`:''}`,null);
 }
 
+function guestRecent(){try{return Date.now()-(+localStorage.getItem('bnb-guest')||0)<7*864e5}catch(e){return false}}
+function showWelcome(){
+  sheet("Welcome to Breakfast 'n Business",`<div class="hero" style="margin:6px auto 10px;padding:4px 10px 8px;max-width:260px">${LOGO}</div>
+   <p class="m" style="font-size:15px;margin:0 0 14px;text-align:center">Members sign in to log referrals, RSVP and check in. Guests can look around: see our calendar, speakers, results and members.</p>
+   <button type="button" class="btn block pri" style="margin:0 0 8px" data-welcome="signin">Member sign in</button>
+   <button type="button" class="btn block" style="margin:0" data-welcome="guest">Continue as a guest</button>`,null,true);
+}
 function editMember(key,welcome){const isNew=key==='new',m=isNew?{name:'',nick:'',biz:'',cat:'',email:'',phone:'',photo:'',role:'member'}:M(key),self=m.id===ME;pendingPhoto=null;
     sheet(welcome?'Welcome! Check your profile':isNew?'Add a member':self?'My profile':'Edit member',`${welcome?'<div class="m" style="margin-bottom:4px">Take a minute to add a headshot and make sure your info is right. Members see this in the directory.</div>':''}<div class="pedit"><span id="pPrev">${AV(m,'xxl')}</span><div><label class="btn sm" for="pPhoto" style="margin:0;color:var(--ink);font-size:14px">${m.photo?'Change photo':'Add a headshot'}</label><input id="pPhoto" type="file" accept="image/*" class="vh">${m.photo?'<button type="button" class="link" data-nophoto="1" style="display:block">Remove photo</button>':''}</div></div>
     <label for="mN">Full name</label><input id="mN" required value="${esc(m.name)}"><label for="mK">Nickname (optional)</label><input id="mK" value="${esc(m.nick)}" placeholder="What people call you"><label for="mC">Title</label><input id="mC" value="${esc(m.cat)}" placeholder="e.g. Realtor"><label for="mB">Company</label><input id="mB" value="${esc(m.biz)}"><label for="mP">Phone</label><input id="mP" type="tel" inputmode="tel" value="${esc(m.phone)}" placeholder="618-555-0100"><label for="mE">Email</label><input id="mE" type="email" inputmode="email" required value="${esc(m.email)}"><div class="m" style="margin-top:6px">This is also the email ${self?'you sign':'they sign'} in with.</div>
@@ -660,6 +668,7 @@ document.addEventListener('click',e=>{
   if(e.target.id==='sheetBg'){closeSheet();return}
   const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.close)closeSheet();
+  else if(d.welcome){closeSheet();if(d.welcome==='guest'){try{localStorage.setItem('bnb-guest',String(Date.now()))}catch(e){}}else go('me')}
   else if(d.tab){closeSheet();go(d.tab)}
   else if(d.sub!==undefined){sub=d.sub;q='';attendSel=null;render();scrollTo(0,0);if(sub==='chat')loadAll()}
   else if(d.auto){const a=autos.find(x=>x.key===d.auto);act(()=>must(sb.from('groupme_autos').update({enabled:!a.enabled}).eq('key',a.key)))}
