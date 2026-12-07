@@ -14,7 +14,7 @@
 <link rel="icon" href="icon-192.png">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:wght@800;900&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f5f4ef,#000);--card:light-dark(#fff,#1c1c1e);--ink:light-dark(#141414,#f5f5f2);--mute:light-dark(#6b6a66,#9a9994);--line:light-dark(#e6e4dc,#2c2c2e);--fill:light-dark(#efeee8,#2c2c2e);--yolk:#ffcd5e;--yolkSoft:light-dark(#fff3d6,#3a2f12);--accInk:light-dark(#8f5b00,#ffcd5e);--priBg:light-dark(#141414,#ffcd5e);--priInk:light-dark(#fff,#141414);--won:light-dark(#1f9d55,#30d158);--lost:light-dark(#d70015,#ff453a);--conf:light-dark(#0a6cff,#409cff);--bar:light-dark(rgba(250,249,245,.88),rgba(18,18,18,.88));--hero:light-dark(#fff,#000)}
+:root{color-scheme:light dark;--bg:light-dark(#f5f4ef,#000);--card:light-dark(#fff,#1c1c1e);--ink:light-dark(#141414,#f5f5f2);--mute:light-dark(#6b6a66,#9a9994);--line:light-dark(#e6e4dc,#2c2c2e);--fill:light-dark(#efeee8,#2c2c2e);--yolk:#ffcd5e;--yolkSoft:light-dark(#fff3d6,#3a2f12);--accInk:light-dark(#8f5b00,#ffcd5e);--priBg:light-dark(#141414,#ffcd5e);--priInk:light-dark(#fff,#141414);--won:light-dark(#1f9d55,#30d158);--lost:light-dark(#d70015,#ff453a);--conf:light-dark(#0a6cff,#409cff);--bar:light-dark(#f5f4ef,#000);--hero:light-dark(#fff,#000)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{background:var(--bg)}
@@ -22,7 +22,7 @@ body{color:var(--ink);font:16px/1.45 Inter,-apple-system,system-ui,sans-serif;ma
 [hidden]{display:none!important}
 .wrap{max-width:600px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--bar);z-index:6}
-header{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bar);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-bottom:.5px solid var(--line)}
+header{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bar);border-bottom:.5px solid var(--line)}
 .top{display:flex;align-items:center;gap:10px;height:56px}
 .mark{width:40px;height:40px;flex:none}
 .brand{flex:1;line-height:1;display:flex;flex-direction:column;gap:3px}
@@ -125,7 +125,7 @@ label{display:block;font-size:13px;font-weight:600;color:var(--mute);margin:12px
 .search{margin-bottom:12px;background:var(--card)}
 .step{width:28px;height:28px;border-radius:50%;background:var(--yolk);color:#141414;font-weight:800;font-size:14px;display:grid;place-items:center;flex:none}
 .si{width:38px;height:38px;border-radius:10px;background:var(--fill);display:grid;place-items:center;color:var(--conf);flex:none}.si svg{width:21px;height:21px}
-nav.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--bar);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-top:.5px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
+nav.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--bar);border-top:.5px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
 .tabbar .in{max-width:600px;margin:0 auto;display:flex}
 .tabbar button{flex:1;border:0;background:none;color:var(--mute);font:500 11px Inter,sans-serif;padding:8px 0 6px;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;min-height:54px;position:relative}
 .tabbar button.on{color:var(--ink);font-weight:700}
@@ -153,6 +153,7 @@ nav.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--bar
 <div id="toast" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script>
 // ================= SETTINGS: paste your two Supabase values here =================
 const CONFIG = {
@@ -185,7 +186,7 @@ for(let y=CONFIG.firstYear;y<=Math.max(CONFIG.firstYear,new Date().getFullYear()
 
 // ---------- state ----------
 let session=null,ME=null,role='visitor',notOnRoster=false,loaded=false;
-let everyone=[],members=[],referrals=[],o2o=[],speakers={},rsvps={},subs={},visitors={},docs=[],stats=null,chatMsgs=[],autos=[],cancels={},lifetime={},prior=null,refLimit=40;
+let everyone=[],members=[],referrals=[],o2o=[],speakers={},rsvps={},subs={},visitors={},docs=[],stats=null,chatMsgs=[],autos=[],cancels={},lifetime={},prior=null,refLimit=40,attendance={},attendSel=null;
 let tab='home',sub='',lbCat=0,refFilter='mine',showAll=false,q='',linkSent='';
 let theme='auto';try{theme=localStorage.getItem('bnb-theme')||'auto'}catch(e){}
 let pendingPhoto=null,os=/android/i.test(navigator.userAgent)?'and':'ios',installPrompt=null;
@@ -227,8 +228,9 @@ async function loadAll(){
       const me=(full||[]).find(m=>String(m.email).toLowerCase()===email&&m.active);
       if(me){
         ME=me.id;role=me.role;everyone=full.map(mapM);members=everyone.filter(m=>m.active);
-        const [rf,oo,rs,vs,ap,gm,ga]=await Promise.all([sb.from('referrals').select('*').order('created_at',{ascending:false}),sb.from('one_to_ones').select('*').order('met_on',{ascending:false}),sb.from('rsvps').select('*'),sb.from('visitors').select('*'),sb.from('alert_prefs').select('*').eq('member_id',ME).maybeSingle(),sb.from('groupme_messages').select('*').order('created_at',{ascending:false}).limit(80),sb.from('groupme_autos').select('*').order('sort')]);
+        const [rf,oo,rs,vs,ap,gm,ga,at]=await Promise.all([sb.from('referrals').select('*').order('created_at',{ascending:false}),sb.from('one_to_ones').select('*').order('met_on',{ascending:false}),sb.from('rsvps').select('*'),sb.from('visitors').select('*'),sb.from('alert_prefs').select('*').eq('member_id',ME).maybeSingle(),sb.from('groupme_messages').select('*').order('created_at',{ascending:false}).limit(80),sb.from('groupme_autos').select('*').order('sort'),sb.from('attendance').select('*')]);
         chatMsgs=(gm.data||[]).reverse();autos=ga.data||[];
+        attendance={};(at.data||[]).forEach(a=>(attendance[a.meeting_date]=attendance[a.meeting_date]||{})[a.member_id]=a);
         referrals=(rf.data||[]).map(r=>({id:r.id,from:r.from_member,to:r.to_member,prospect:r.prospect,note:r.note||'',status:r.status,amount:+r.amount||0,reason:r.lost_reason||'',date:r.created_at,hist:!!r.historical}));
         o2o=(oo.data||[]).map(o=>({id:o.id,a:o.member_a,b:o.member_b,date:o.met_on,by:o.created_by}));
         (rs.data||[]).forEach(r=>{(rsvps[r.meeting_date]=rsvps[r.meeting_date]||{})[r.member_id]=r.status;if(r.status==='no')(subs[r.meeting_date]=subs[r.meeting_date]||{})[r.member_id]={name:r.guest_name,biz:r.guest_company,email:r.guest_email}});
@@ -242,7 +244,7 @@ async function loadAll(){
 
 // ---------- UI pieces ----------
 const SV=p=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
-const ICON={home:'<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',cal:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',ref:'<path d="M4 8h13l-3-3M20 16H7l3 3"/>',one:'<circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M2.5 19a5.5 5.5 0 0 1 11 0M10.5 19a5.5 5.5 0 0 1 11 0"/>',more:'<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',chat:'<path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V6a1 1 0 0 1 1-1z"/>',dir:'<rect x="4" y="3" width="16" height="18" rx="3"/><circle cx="12" cy="10" r="3"/><path d="M7.5 17a4.5 4.5 0 0 1 9 0"/>',doc:'<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',about:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',admin:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',up:'<path d="M12 16V4M7 9l5-5 5 5M5 20h14"/>',phone:'<rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18h2"/>'};
+const ICON={home:'<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',cal:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',ref:'<path d="M4 8h13l-3-3M20 16H7l3 3"/>',one:'<circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M2.5 19a5.5 5.5 0 0 1 11 0M10.5 19a5.5 5.5 0 0 1 11 0"/>',more:'<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',chat:'<path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V6a1 1 0 0 1 1-1z"/>',dir:'<rect x="4" y="3" width="16" height="18" rx="3"/><circle cx="12" cy="10" r="3"/><path d="M7.5 17a4.5 4.5 0 0 1 9 0"/>',doc:'<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',about:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',admin:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',up:'<path d="M12 16V4M7 9l5-5 5 5M5 20h14"/>',phone:'<rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18h2"/>',share:'<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/>'};
 const ICONPIN='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" style="margin-right:5px;flex:none"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
 const mon=d=>d.toLocaleString('en-US',{month:'short'}).toUpperCase();
 const upcoming=()=>meetings.filter(m=>m.key>=todayISO());
@@ -288,18 +290,18 @@ function home(){
    <div class="kpi"><b>${s.referrals}</b><span>Referrals passed</span></div>
    <div class="kpi"><b>${s.one_to_ones}</b><span>One-to-ones</span></div>
    ${(()=>{const w=s.won_tracked??s.won;return `<div class="kpi"><b>${s.closed?Math.round(w/s.closed*100)+'%':'–'}</b><span>${s.closed?`Win rate, ${w} of ${s.closed} closed in the app`:'Win rate, once referrals close in the app'}</span></div>`})()}
-   <div class="kpi"><b>${members.length}</b><span>Members, goal of 20</span></div></div>
+   <div class="kpi"><b>${members.length}</b><span>Members</span></div></div>
   <div class="card"><h2>Leaderboard</h2><div class="seg">${cats.map((c,i)=>`<button data-lb="${i}" class="${lbCat==i?'on':''}">${c[0]}</button>`).join('')}</div>
    <div class="m" style="margin:10px 0 2px">${desc}</div>
    ${rows.map((r,i)=>`<div class="lb ${i?'':'first'}"><span class="r">${i+1}</span><span class="n">${esc(r.name||M(r.id).name)}${r.former?' <span style="font-weight:400;color:var(--mute)">(former)</span>':''}</span><span class="v">${fmt(r.v)}</span><div class="bar"><i style="width:${r.v/max*100}%"></i></div></div>`).join('')||'<div class="empty">Nothing logged yet</div>'}</div>`;
   if(!can())return `<div class="hero">${LOGO}<p class="mission">${esc(MISSION)}</p></div>${next}<h3 class="sec">Our results this year</h3>${stat}<button class="btn block" data-tab="me">Member? Sign in</button>`;
-  return `<h1>Morning, ${esc(first(ME))}</h1><p class="sub">Here's where the group stands this year.</p>
-  ${open?`<button class="btn block pri" data-tab="ref">You have ${open} referral${open>1?'s':''} to update</button>`:''}${stat}${next}`;
+  return `<h1>Hello, ${esc(first(ME))}</h1><p class="sub">Here's where the group stands this year.</p>
+  ${checkinCard()}${open?`<button class="btn block pri" data-tab="ref">You have ${open} referral${open>1?'s':''} to update</button>`:''}${stat}${next}`;
 }
 
 function cal(){
   const up=upcoming(),nm=nextMeeting(),list=showAll?up:up.slice(0,6);
-  return `<h1>Calendar</h1><p class="sub">1st and 3rd Tuesdays, 9:00 to 10:00 AM at the ${esc(CONFIG.place)}. The last meeting of each quarter runs to 10:45 for members.</p>
+  return `<h1>Calendar</h1>${checkinCard()}<p class="sub">1st and 3rd Tuesdays, 9:00 to 10:00 AM at the ${esc(CONFIG.place)}. The last meeting of each quarter runs to 10:45 for members.</p>
   <div class="card">${list.map(m=>{
     const sp=speakers[m.key],vs=visitors[m.key]||[],g=going(m.key),gs=Object.keys(subs[m.key]||{}).length+vs.length;
     if(m.key in cancels)return `<div class="row" style="opacity:.75"><div class="date"><span>${mon(m.dt)}</span><b>${m.dt.getDate()}</b></div><div class="grow"><div class="t" style="text-decoration:line-through">Breakfast meeting</div><span class="pill p-Lost">Canceled</span>${cancels[m.key]?`<div class="m" style="margin-top:4px">${esc(cancels[m.key])}</div>`:''}${adminBlock(m)}</div></div>`;
@@ -338,10 +340,11 @@ function one(){
 
 const li=(k,label,meta,ic)=>`<button class="li" data-sub="${k}"><span class="ic">${SV(ICON[ic])}</span><span class="grow">${label}<span class="lm">${meta}</span></span><span class="chev">›</span></button>`;
 function more(){
-  if(sub)return `<button class="back" data-sub="">‹ More</button>`+({chat,dir,docs:docsPage,about,admin,install,prior:priorPage})[sub]();
-  return `<h1>More</h1><p class="sub">Everything else in one place.</p>
-  <div class="card">${li('install','Add app to home screen','Step-by-step for iPhone and Android','phone')}${can()?li('chat','Group chat','GroupMe, mirrored here','chat'):''}${li('dir','Member directory',`${members.length} members${can()?', with phone and email':''}`,'dir')}${li('prior','Prior years','Closed business, referrals and one-to-ones by year','cal')}${li('docs','Forms and documents',docs.length?`${docs.length} file${docs.length>1?'s':''}`:'Bylaws, applications and more','doc')}${li('about',"About Breakfast 'n Business",'Our mission and how we meet','about')}</div>
-  ${role==='admin'?`<h3 class="sec">Admin</h3><div class="card">${li('admin','Manage members','Add, edit and remove members','admin')}</div>`:''}
+  if(sub==='attend'&&attendSel)return attendPage();
+  if(sub)return `<button class="back" data-sub="">‹ More</button>`+({chat,dir,docs:docsPage,about,admin,install,prior:priorPage,share:sharePage,attend:attendPage,gmset:gmsetPage,export:exportPage})[sub]();
+  return `<h1>More</h1>
+  <div class="card" style="margin-top:12px">${li('share','Share the app','Link and QR code for guests','share')}${li('install','Add app to home screen','Step-by-step for iPhone and Android','phone')}${can()?li('chat','Group chat','GroupMe, mirrored here','chat'):''}${li('dir','Member directory',`${members.length} members${can()?', with phone and email':''}`,'dir')}${li('prior','Prior years','Closed business, referrals and one-to-ones by year','cal')}${li('docs','Forms and documents',docs.length?`${docs.length} file${docs.length>1?'s':''}`:'Bylaws, applications and more','doc')}${li('about',"About Breakfast 'n Business",'Our mission and how we meet','about')}</div>
+  ${role==='admin'?`<h3 class="sec">Admin</h3><div class="card">${li('admin','Manage members','Add, edit and archive members','admin')}${li('attend','Attendance','Check-ins, excused absences, history','one')}${li('gmset','GroupMe settings','Choose what the bot posts','chat')}${li('export','Presentation export','One-page PDF of the dashboard','doc')}</div>`:''}
   ${can()?'':'<button class="btn block" data-tab="me">Member? Sign in</button>'}`;
 }
 async function loadPrior(){
@@ -373,6 +376,129 @@ function priorPage(){
   <p class="note">Before December 2026, entries came from the group's Jotform. Some closed business didn't name who passed the referral, so it counts in the totals but not under "generated."</p>`;
 }
 
+// ---------- check-in ----------
+const todaysMeeting=()=>{const m=meetings.find(x=>x.key===todayISO());return m&&!(m.key in cancels)?m:null};
+const checkinOpen=()=>new Date().getHours()<12;
+function checkinCard(){
+  const m=todaysMeeting();if(!m||!can())return '';
+  const a=(attendance[m.key]||{})[ME];
+  if(a)return `<div class="card" style="display:flex;gap:12px;align-items:center;background:var(--yolkSoft)"><span class="step" style="width:34px;height:34px">✓</span><div class="grow"><div class="t">You're checked in</div><div class="m">${a.status==='excused'?'Excused'+(a.reason?': '+esc(a.reason):''):'Today at '+new Date(a.checked_in_at||Date.now()).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})}</div></div></div>`;
+  if(!checkinOpen())return '';
+  return `<div class="card" style="background:var(--yolk);color:#141414"><div class="t" style="font-size:18px">Today's meeting</div><div style="font-size:14px;margin:2px 0 12px;color:#5c4410">Check in to record your attendance. Open until noon.</div><button class="btn block" style="margin:0;background:#141414;color:#fff" data-checkin="${m.key}">Check in</button></div>`;
+}
+
+// ---------- share ----------
+const appUrl=()=>location.origin+location.pathname.replace(/index\.html$/,'');
+function qrSvg(text){
+  if(!window.qrcode)return '<div class="m">QR code could not load. Check your connection.</div>';
+  const q=window.qrcode(0,'M');q.addData(text);q.make();
+  const n=q.getModuleCount();let r='';
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(q.isDark(y,x))r+=`M${x+4},${y+4}h1v1h-1z`;
+  return `<svg viewBox="0 0 ${n+8} ${n+8}" width="100%" style="max-width:260px;display:block;margin:0 auto" shape-rendering="crispEdges" role="img" aria-label="QR code for the app"><rect width="100%" height="100%" fill="#fff"/><path d="${r}" fill="#141414"/></svg>`;
+}
+function qrPng(text){
+  const q=window.qrcode(0,'M');q.addData(text);q.make();
+  const n=q.getModuleCount(),cell=16,pad=4,size=(n+pad*2)*cell,c=document.createElement('canvas');c.width=c.height=size;
+  const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,size,size);g.fillStyle='#141414';
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(q.isDark(y,x))g.fillRect((x+pad)*cell,(y+pad)*cell,cell,cell);
+  return c.toDataURL('image/png');
+}
+function sharePage(){
+  const u=appUrl();
+  return `<h1>Share the app</h1><p class="sub">Send it to a guest, or let them scan the code with their phone camera.</p>
+  <div class="card" style="background:#fff;color:#141414;text-align:center">${qrSvg(u)}<div style="font-weight:700;font-size:17px;margin-top:10px;overflow-wrap:anywhere">${esc(u.replace(/^https?:\/\//,''))}</div></div>
+  <button class="btn block pri" data-share="1">${SV(ICON.share).replace('<svg','<svg width="18" height="18"')}Share link</button>
+  <button class="btn block" data-copy="1">Copy link</button>
+  ${window.qrcode?`<a class="btn block" href="${qrPng(u)}" download="breakfast-n-business-qr.png">Download QR code to print</a>`:''}
+  <p class="note">Guests can see the calendar, speakers, our results and member names without signing in.</p>`;
+}
+
+// ---------- admin: attendance ----------
+const heldMeetings=()=>meetings.filter(m=>m.key<=todayISO()&&!(m.key in cancels)).reverse();
+const fmtDay=k=>meetings.find(x=>x.key===k).dt.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',year:'numeric'});
+function attendPage(){
+  if(attendSel)return attendDetail(attendSel);
+  const held=heldMeetings(),yr=String(new Date().getFullYear()),thisYr=held.filter(m=>m.key.startsWith(yr));
+  if(!held.length)return `<h1>Attendance</h1><p class="sub">Members check in from the Home screen on meeting days until noon. Attendance shows here once meetings start on ${esc(meetings[0].dt.toLocaleDateString('en-US',{month:'long',day:'numeric'}))}.</p>`;
+  const sum=members.map(m=>{let p=0,e=0;thisYr.forEach(x=>{const a=(attendance[x.key]||{})[m.id];if(a&&a.status==='present')p++;else if(a)e++});return{m,p,e,ab:thisYr.length-p-e}}).sort((a,b)=>b.p-a.p||a.ab-b.ab);
+  return `<h1>Attendance</h1><p class="sub">Tap a meeting to mark someone present or excused.</p>
+  <h3 class="sec">${yr} so far, ${thisYr.length} meeting${thisYr.length===1?'':'s'}</h3>
+  <div class="card scroll" style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr style="color:var(--mute);text-align:left"><th style="padding:4px 0">Member</th><th style="text-align:right">Present</th><th style="text-align:right">Excused</th><th style="text-align:right">Absent</th></tr></thead><tbody>
+  ${sum.map(r=>`<tr style="border-top:.5px solid var(--line)"><td style="padding:8px 0;font-weight:600">${esc(r.m.name)}</td><td style="text-align:right">${r.p}</td><td style="text-align:right">${r.e}</td><td style="text-align:right;${r.ab?'color:var(--lost)':''}">${r.ab}</td></tr>`).join('')}</tbody></table></div>
+  <h3 class="sec">Meetings</h3><div class="card">${held.map(x=>{const a=Object.values(attendance[x.key]||{}),p=a.filter(v=>v.status==='present').length,e=a.length-p;
+    return `<button class="li" data-att="${x.key}"><div class="date" style="width:46px"><span>${mon(x.dt)}</span><b style="font-size:18px">${x.dt.getDate()}</b></div><span class="grow">${x.key===todayISO()?'Today':esc(fmtDay(x.key))}<span class="lm">${p} present · ${e} excused · ${Math.max(members.length-p-e,0)} absent</span></span><span class="chev">›</span></button>`}).join('')}</div>`;
+}
+function attendDetail(k){
+  const rows=members.map(m=>{const a=(attendance[k]||{})[m.id],sb_=(subs[k]||{})[m.id];
+    const st=a?(a.status==='present'?`<span class="pill p-Won">Present</span>`:`<span class="pill p-Confirmed">Excused</span>`):`<span class="pill p-Lost">Absent</span>`;
+    const info=a?(a.status==='present'?'Checked in '+new Date(a.checked_in_at||Date.now()).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}):esc(a.reason||'No reason given')):(sb_?`RSVP'd can't make it, sent ${esc(sb_.name)}`:'');
+    return `<div class="row" style="align-items:center">${AV(m,'lg')}<div class="grow"><div class="t">${esc(m.name)}</div>${info?`<div class="m">${info}</div>`:''}<div class="acts" style="margin-top:6px">${a?.status!=='present'?`<button class="btn sm" data-attp="${k}|${m.id}">Present</button>`:''}<button class="btn sm" data-atte="${k}|${m.id}">${a?.status==='excused'?'Edit reason':'Excused'}</button>${a?`<button class="btn sm" data-attc="${k}|${m.id}">Clear</button>`:''}</div></div>${st}</div>`}).join('');
+  return `<button class="back" data-attback="1" style="display:block">‹ All meetings</button><h1 style="font-size:28px">${esc(fmtDay(k))}</h1><p class="sub">Present and excused both count as attending.</p><div class="card">${rows}</div>`;
+}
+
+// ---------- admin: GroupMe ----------
+function gmsetPage(){
+  return `<h1>GroupMe settings</h1><p class="sub">What the bot posts to the group. Only admins see this.</p>
+  <div class="card">${autos.map(a=>`<div class="row" style="align-items:center"><div class="grow"><div class="t">${esc(a.label)}</div><div class="m">${esc(a.detail)}</div></div><button class="sw ${a.enabled?'on':''}" role="switch" aria-checked="${a.enabled}" aria-label="${esc(a.label)}" data-auto="${esc(a.key)}"></button></div>`).join('')||'<div class="empty">GroupMe isn\'t connected yet.</div>'}</div>`;
+}
+
+// ---------- admin: presentation export ----------
+function exportPage(){
+  return `<h1>Presentation export</h1><p class="sub">A one-page, 8.5 x 11 PDF of this year's dashboard, ready to print or put on screen at a meeting.</p>
+  <div class="card"><div class="t">What's on it</div><ul class="m" style="margin:6px 0 0;padding-left:18px;line-height:1.6"><li>Closed business, referrals, one-to-ones and members</li><li>Top 5 in closed business generated, closed business received, referrals given and one-to-ones</li><li>Year-to-date referrals given and received for every member</li></ul></div>
+  <button class="btn block pri" data-export="1">Create PDF</button>
+  <p class="note">On a phone, your share menu opens so you can save it to Files, email it or AirDrop it.</p>`;
+}
+function loadScript(src){return new Promise((res,rej)=>{if(document.querySelector(`script[src="${src}"]`))return res();const e=document.createElement('script');e.src=src;e.onload=res;e.onerror=()=>rej(new Error('Could not load the PDF tool. Check your connection.'));document.head.appendChild(e)})}
+function loadImg(src){return new Promise(res=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>res(null);i.src=src})}
+async function makePdf(){
+  await loadScript('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js');
+  const st=(await sb.rpc('group_stats')).data||stats;if(!st)throw new Error('No dashboard data yet');
+  const {jsPDF}=window.jspdf,doc=new jsPDF({unit:'pt',format:'letter'}),W=612,L=40,R=W-40;
+  const ink=[20,20,20],mute=[107,106,102],yolk=[255,205,94],soft=[255,243,214],line=[230,228,220];
+  const year=st.year||new Date().getFullYear(),asOf=new Date().toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'});
+  const fmt$=n=>'$'+Math.round(+n||0).toLocaleString('en-US');
+  const board=(st.board||[]).map(b=>({...b,label:b.name+(b.active===false?' (former)':'')}));
+  // header
+  const logo=await loadImg('logo-light.jpg');
+  if(logo){const c=document.createElement('canvas');c.width=logo.width;c.height=logo.height;c.getContext('2d').drawImage(logo,0,0);doc.addImage(c.toDataURL('image/jpeg',.92),'JPEG',L-6,26,128,76)}
+  doc.setFont('times','bold');doc.setFontSize(24);doc.setTextColor(...ink);doc.text(`${year} Year to Date`,R,58,{align:'right'});
+  doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(...mute);doc.text(`Group dashboard  |  As of ${asOf}`,R,76,{align:'right'});
+  doc.setDrawColor(...yolk);doc.setLineWidth(2);doc.line(L,108,R,108);
+  // KPI tiles
+  const k=[[fmt$(st.closed_amount),'Closed business',true],[String(st.referrals),'Referrals passed'],[String(st.one_to_ones),'One-to-ones'],[String(members.length),'Members']];
+  const gap=10,tw=(R-L-gap*3)/4;let y=122;
+  k.forEach((t,i)=>{const x=L+i*(tw+gap);doc.setFillColor(...(t[2]?yolk:soft));doc.roundedRect(x,y,tw,58,8,8,'F');
+    doc.setFont('helvetica','bold');doc.setFontSize(t[0].length>9?17:20);doc.setTextColor(...ink);doc.text(t[0],x+12,y+28);
+    doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(...(t[2]?[92,68,16]:mute));doc.text(t[1],x+12,y+46)});
+  // top 5 grid
+  const cats=[['Closed business generated','generated',fmt$],['Closed business received','received',fmt$],['Referrals given','given',String],['One-to-ones','o2o',String]];
+  const cw=(R-L-16)/2,ch=118;y=196;
+  cats.forEach((c,i)=>{const x=L+(i%2)*(cw+16),yy=y+Math.floor(i/2)*(ch+12);
+    doc.setDrawColor(...line);doc.setLineWidth(.8);doc.roundedRect(x,yy,cw,ch,8,8,'S');
+    doc.setFont('helvetica','bold');doc.setFontSize(10.5);doc.setTextColor(...ink);doc.text(c[0],x+12,yy+19);
+    const rows=board.map(b=>({n:b.label,v:+b[c[1]]||0})).filter(r=>r.v>0).sort((a,b)=>b.v-a.v).slice(0,5),max=rows[0]?.v||1;
+    if(!rows.length){doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(...mute);doc.text('Nothing logged yet',x+12,yy+40)}
+    rows.forEach((r,j)=>{const ry=yy+38+j*17;doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(...mute);doc.text(String(j+1),x+12,ry);
+      doc.setTextColor(...ink);doc.setFont('helvetica',j?'normal':'bold');doc.text(doc.splitTextToSize(r.n,cw-110)[0],x+24,ry);
+      doc.setFont('helvetica','bold');doc.text(c[2](r.v),x+cw-12,ry,{align:'right'});
+      doc.setFillColor(...soft);doc.rect(x+24,ry+3,cw-36,3,'F');doc.setFillColor(...yolk);doc.rect(x+24,ry+3,(cw-36)*r.v/max,3,'F')})});
+  // referrals per member table
+  y=196+2*(ch+12)+10;
+  doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(...ink);doc.text('Referrals per member, year to date',L,y);
+  const people=board.filter(b=>b.active!==false||(+b.given||0)+(+b.ref_received||0)>0).sort((a,b)=>(+b.given||0)-(+a.given||0)||a.name.localeCompare(b.name));
+  const avail=792-36-(y+22),rh=Math.min(17,Math.max(11,avail/(people.length+1)));
+  const cG=R-150,cR=R-70;y+=16;
+  doc.setFont('helvetica','bold');doc.setFontSize(8.5);doc.setTextColor(...mute);doc.text('MEMBER',L,y);doc.text('GIVEN',cG,y,{align:'right'});doc.text('RECEIVED',cR,y,{align:'right'});doc.text('TOTAL',R,y,{align:'right'});
+  const maxG=Math.max(1,...people.map(p=>+p.given||0));
+  people.forEach((p,i)=>{const ry=y+rh*(i+1);if(i%2===0){doc.setFillColor(250,249,245);doc.rect(L-4,ry-rh+4,R-L+8,rh,'F')}
+    const g=+p.given||0,rc=+p.ref_received||0;doc.setFont('helvetica','normal');doc.setFontSize(rh<13?8.5:9.5);doc.setTextColor(...ink);doc.text(p.label,L,ry);
+    doc.setFillColor(...yolk);doc.rect(L+150,ry-6,Math.max(0,(cG-60-(L+150))*g/maxG),5,'F');
+    doc.text(String(g),cG,ry,{align:'right'});doc.text(st.board[0]&&'ref_received' in st.board[0]?String(rc):'-',cR,ry,{align:'right'});doc.setFont('helvetica','bold');doc.text(String(g+rc),R,ry,{align:'right'})});
+  doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...mute);doc.text("Breakfast 'n Business  |  1st and 3rd Tuesdays, 9 AM, Belleville",W/2,772,{align:'center'});
+  return {doc,name:`BnB-Dashboard-${todayISO()}.pdf`};
+}
+
 function about(){
   return `<div class="hero">${LOGO}</div>
   <h3 class="sec">Our mission</h3><div class="card"><p class="mission">${esc(MISSION)}</p></div>
@@ -390,7 +516,7 @@ function chat(){
   <div class="card"><div class="msgs">${msgs||'<div class="empty" style="text-align:center">New GroupMe messages show up here once the bot is in the group.</div>'}</div>
    <a class="btn pri block" style="margin:16px 0 0" href="${esc(CONFIG.groupmeUrl)}" target="_blank" rel="noopener">Reply in GroupMe</a></div>
   <h3 class="sec">Log from GroupMe</h3><div class="card"><div class="row"><div class="grow"><span class="cmd">/ref Name - who and what they need</span><div class="m">Passes a referral to that member</div></div></div><div class="row"><div class="grow"><span class="cmd">/121 Name</span><div class="m">Logs a one-to-one with that member</div></div></div></div>
-  ${autos.length?`<h3 class="sec">What the app posts to GroupMe</h3><div class="card">${autos.map(a=>`<div class="row" style="align-items:center"><div class="grow"><div class="t">${esc(a.label)}</div><div class="m">${esc(a.detail)}</div></div>${role==='admin'?`<button class="sw ${a.enabled?'on':''}" role="switch" aria-checked="${a.enabled}" aria-label="${esc(a.label)}" data-auto="${esc(a.key)}"></button>`:`<span class="pill">${a.enabled?'On':'Off'}</span>`}</div>`).join('')}</div>`:''}`;
+`;
 }
 function dirList(){
   const s=q.trim().toLowerCase();
@@ -411,7 +537,7 @@ function docsPage(){
 function admin(){
   return `<h1>Manage members</h1><p class="sub">Only emails on this list get member features. Anyone else, including people who scan the QR code, sees the visitor view. These details also fill the member directory.</p>
   <button class="btn block pri" data-editm="new">Add a member</button>
-  <div class="card"><h2>Active<small>${members.length} of 20</small></h2>${members.map(m=>`<div class="row" style="align-items:center">${AV(m,'lg')}<div class="grow"><div class="t">${esc(m.name)}${m.role==='admin'?' <span class="tag" style="margin:0 0 0 4px">Admin</span>':''}</div><div class="m">${esc(m.biz)}<br>${esc(m.email)} · <span style="white-space:nowrap">${esc(m.phone)}</span></div></div><button class="btn sm" data-editm="${m.id}">Edit</button></div>`).join('')}</div>
+  <div class="card"><h2>Active<small>${members.length} members</small></h2>${members.map(m=>`<div class="row" style="align-items:center">${AV(m,'lg')}<div class="grow"><div class="t">${esc(m.name)}${m.role==='admin'?' <span class="tag" style="margin:0 0 0 4px">Admin</span>':''}</div><div class="m">${esc(m.biz)}<br>${esc(m.email)} · <span style="white-space:nowrap">${esc(m.phone)}</span></div></div><button class="btn sm" data-editm="${m.id}">Edit</button></div>`).join('')}</div>
   ${(()=>{const arch=everyone.filter(m=>!m.active);return arch.length?`<h3 class="sec">Archived</h3><div class="card"><div class="m" style="margin-bottom:4px">Former members. Their history still counts in the totals.</div>${arch.map(m=>`<div class="row" style="align-items:center">${AV(m,'lg')}<div class="grow"><div class="t">${esc(m.name)}</div><div class="m">${esc(m.biz)}</div></div><button class="btn sm" data-unarchive="${m.id}">Restore</button></div>`).join('')}</div>`:''})()}`;
 }
 const STEPSV={share:'<path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/>',add:'<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/>',dots:'<circle cx="12" cy="5" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="12" cy="19" r="1.3"/>'};
@@ -491,12 +617,24 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.close)closeSheet();
   else if(d.tab){closeSheet();go(d.tab)}
-  else if(d.sub!==undefined){sub=d.sub;q='';render();scrollTo(0,0);if(sub==='chat')loadAll()}
+  else if(d.sub!==undefined){sub=d.sub;q='';attendSel=null;render();scrollTo(0,0);if(sub==='chat')loadAll()}
   else if(d.auto){const a=autos.find(x=>x.key===d.auto);act(()=>must(sb.from('groupme_autos').update({enabled:!a.enabled}).eq('key',a.key)))}
   else if(d.theme){theme=d.theme;try{localStorage.setItem('bnb-theme',theme)}catch(e){}applyTheme();render()}
   else if(d.lb){lbCat=+d.lb;render()}
   else if(d.rf){refFilter=d.rf;refLimit=40;render()}
   else if(d.more){refLimit+=60;render()}
+  else if(d.checkin)act(()=>must(sb.from('attendance').insert({meeting_date:d.checkin,member_id:ME,status:'present'})));
+  else if(d.share){const u=appUrl(),t="Join us at Breakfast 'n Business: 1st and 3rd Tuesdays, 9 AM in Belleville.";if(navigator.share)navigator.share({title:"Breakfast 'n Business",text:t,url:u}).catch(()=>{});else navigator.clipboard?.writeText(u).then(()=>toast('Link copied'),()=>toast(u))}
+  else if(d.copy){const u=appUrl();(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>toast('Link copied'),()=>toast(u))}
+  else if(d.att){attendSel=d.att;render();scrollTo(0,0)}
+  else if(d.attback){attendSel=null;render()}
+  else if(d.attp){const[k,id]=d.attp.split('|');act(()=>must(sb.from('attendance').upsert({meeting_date:k,member_id:id,status:'present',reason:null,checked_in_at:new Date().toISOString(),recorded_by:ME})))}
+  else if(d.attc){const[k,id]=d.attc.split('|');act(()=>must(sb.from('attendance').delete().eq('meeting_date',k).eq('member_id',id)))}
+  else if(d.atte){const[k,id]=d.atte.split('|'),a=(attendance[k]||{})[id],sb_=(subs[k]||{})[id];
+    sheet('Excused absence',`<div class="m">${esc(M(id).name)} · ${esc(fmtDay(k))}</div><label for="xR">Reason</label><input id="xR" list="xRl" required value="${esc(a?.reason||(sb_?'Sent a sub: '+sb_.name:''))}" placeholder="e.g. Sent a sub, sick, work conflict"><datalist id="xRl"><option value="Sent a sub"><option value="Sick"><option value="Work conflict"><option value="Out of town"><option value="Family"></datalist>`,
+    async f=>{await must(sb.from('attendance').upsert({meeting_date:k,member_id:id,status:'excused',reason:f.xR.value.trim(),recorded_by:ME}))})}
+  else if(d.export){b.disabled=true;b.textContent='Creating…';makePdf().then(async({doc,name})=>{const blob=doc.output('blob'),file=new File([blob],name,{type:'application/pdf'});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:"Breakfast 'n Business dashboard"})}catch(e){}}else doc.save(name)}).catch(e=>toast(e.message||'Could not create the PDF')).finally(()=>{b.disabled=false;b.textContent='Create PDF'})}
   else if(d.pt){const[y,k]=d.pt.split('|');priorSel[y]=k;render()}
   else if(d.all){showAll=true;render()}
   else if(d.os){os=d.os;render()}
