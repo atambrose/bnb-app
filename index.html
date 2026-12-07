@@ -115,6 +115,9 @@ label{display:block;font-size:13px;font-weight:600;color:var(--mute);margin:12px
 .li .lm{display:block;font-weight:400;font-size:13px;color:var(--mute)}
 .li .chev{color:var(--mute);margin-left:auto;font-size:20px;font-weight:400}
 .ft{width:38px;height:46px;border-radius:6px;background:var(--fill);display:grid;place-items:center;font:700 10px Inter,sans-serif;color:var(--accInk);flex:none;border:1px solid var(--line)}
+.fchips{display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px;scrollbar-width:none}
+.fchip{flex:none;border:1px solid var(--line);background:none;color:var(--ink);font:500 13px Inter,sans-serif;padding:6px 12px;border-radius:999px;cursor:pointer;white-space:nowrap}
+.fchip.on{background:var(--yolk);border-color:var(--yolk);color:#141414;font-weight:600}
 .pboxes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
 .pbox{border:0;border-radius:14px;background:var(--fill);color:var(--ink);padding:10px 12px;text-align:left;cursor:pointer;font:inherit}
 .pbox b{display:block;font-size:20px;font-weight:800;letter-spacing:-.02em;white-space:nowrap}
@@ -186,7 +189,7 @@ for(let y=CONFIG.firstYear;y<=Math.max(CONFIG.firstYear,new Date().getFullYear()
 
 // ---------- state ----------
 let session=null,ME=null,role='visitor',notOnRoster=false,loaded=false;
-let everyone=[],members=[],referrals=[],o2o=[],speakers={},rsvps={},subs={},visitors={},docs=[],stats=null,chatMsgs=[],autos=[],cancels={},lifetime={},prior=null,refLimit=40,attendance={},attendSel=null;
+let everyone=[],members=[],referrals=[],o2o=[],speakers={},rsvps={},subs={},visitors={},docs=[],stats=null,chatMsgs=[],autos=[],cancels={},lifetime={},prior=null,refLimit=40,attendance={},attendSel=null,welcomed=false,refStatus='all';
 let tab='home',sub='',lbCat=0,refFilter='mine',showAll=false,q='',linkSent='';
 let theme='auto';try{theme=localStorage.getItem('bnb-theme')||'auto'}catch(e){}
 let pendingPhoto=null,os=/android/i.test(navigator.userAgent)?'and':'ios',installPrompt=null;
@@ -208,7 +211,7 @@ const AV=(m,c='')=>`<span class="av ${c}">${m.photo?`<img src="${esc(m.photo)}" 
 const can=()=>role!=='visitor';
 const mine=()=>referrals.filter(r=>r.to===ME&&!r.hist&&(r.status==='Referred'||r.status==='Confirmed'));
 const who=id=>id?first(id):'Not recorded';
-const mapM=r=>({id:r.id,name:r.name,nick:r.nick||'',biz:r.company||'',cat:r.title||'',email:r.email||'',phone:r.phone||'',photo:r.photo_url||'',role:r.role||'member',active:r.active!==false});
+const mapM=r=>({id:r.id,name:r.name,nick:r.nick||'',biz:r.company||'',cat:r.title||'',email:r.email||'',phone:r.phone||'',photo:r.photo_url||'',role:r.role||'member',active:r.active!==false,confirmed:!!r.profile_confirmed_at,hasCol:'profile_confirmed_at' in r});
 const must=async p=>{const{data,error}=await p;if(error)throw error;return data};
 
 // ---------- load everything ----------
@@ -240,6 +243,7 @@ async function loadAll(){
     }
   }catch(e){toast('Could not load: '+(e.message||e))}
   const firstLoad=!loaded;loaded=true;render();if(firstLoad)scrollTo(0,0);
+  const u=ME&&M(ME);if(u&&u.hasCol&&!u.confirmed&&!welcomed&&$('#sheetBg').hidden){welcomed=true;editMember(ME,true)}
 }
 
 // ---------- UI pieces ----------
@@ -321,11 +325,13 @@ function refRow(r,actions){
 }
 function ref(){
   const open=mine();
-  const list=referrals.filter(r=>refFilter=='all'||r.from===ME||r.to===ME).filter(r=>refFilter=='all'||!open.includes(r));
+  const stOf=r=>r.hist&&r.status!=='Won'?'Logged':r.status;
+  const list=referrals.filter(r=>refFilter=='all'||r.from===ME||r.to===ME).filter(r=>refFilter=='all'||refStatus!=='all'||!open.includes(r)).filter(r=>refStatus==='all'||stOf(r)===refStatus);
+  const chips=['all','Referred','Confirmed','Won','Lost','Logged'].map(k=>`<button class="fchip ${refStatus===k?'on':''}" data-rs="${k}">${k==='all'?'All':k==='Won'?'Closed won':k==='Lost'?'Closed lost':k}</button>`).join('');
   return `<h1>Referrals</h1><p class="sub">${open.length?`${open.length} waiting on you.`:'You are all caught up.'}</p>
   <button class="btn block pri" data-newref="">Pass a referral</button>
   ${open.length?`<h3 class="sec">Needs your update</h3><div class="card">${open.map(r=>refRow(r,true)).join('')}</div>`:''}
-  <h3 class="sec">Activity</h3><div class="card"><div class="seg" style="margin-bottom:6px"><button data-rf="mine" class="${refFilter=='mine'?'on':''}">Mine</button><button data-rf="all" class="${refFilter=='all'?'on':''}">Everyone</button></div>${list.slice(0,refLimit).map(r=>refRow(r,false)).join('')||'<div class="empty">No referrals yet</div>'}${list.length>refLimit?`<button class="btn block" style="margin:10px 0 0" data-more="1">Show more (${list.length-refLimit} older)</button>`:''}</div>`;
+  <h3 class="sec">Activity</h3><div class="card"><div class="seg" style="margin-bottom:6px"><button data-rf="mine" class="${refFilter=='mine'?'on':''}">Mine</button><button data-rf="all" class="${refFilter=='all'?'on':''}">Everyone</button></div><div class="fchips">${chips}</div>${list.slice(0,refLimit).map(r=>refRow(r,false)).join('')||'<div class="empty">No referrals yet</div>'}${list.length>refLimit?`<button class="btn block" style="margin:10px 0 0" data-more="1">Show more (${list.length-refLimit} older)</button>`:''}</div>`;
 }
 
 function one(){
@@ -612,6 +618,21 @@ function contact(id){
    ${id!==ME?`<div class="acts"><button type="button" class="btn sm" data-newref="${id}">Pass ${esc(first(id))} a referral</button><button type="button" class="btn sm" data-new1="${id}">Log a 1-to-1</button></div>`:''}`,null);
 }
 
+function editMember(key,welcome){const isNew=key==='new',m=isNew?{name:'',nick:'',biz:'',cat:'',email:'',phone:'',photo:'',role:'member'}:M(key),self=m.id===ME;pendingPhoto=null;
+    sheet(welcome?'Welcome! Check your profile':isNew?'Add a member':self?'My profile':'Edit member',`${welcome?'<div class="m" style="margin-bottom:4px">Take a minute to add a headshot and make sure your info is right. Members see this in the directory.</div>':''}<div class="pedit"><span id="pPrev">${AV(m,'xxl')}</span><div><label class="btn sm" for="pPhoto" style="margin:0;color:var(--ink);font-size:14px">${m.photo?'Change photo':'Add a headshot'}</label><input id="pPhoto" type="file" accept="image/*" class="vh">${m.photo?'<button type="button" class="link" data-nophoto="1" style="display:block">Remove photo</button>':''}</div></div>
+    <label for="mN">Full name</label><input id="mN" required value="${esc(m.name)}"><label for="mK">Nickname (optional)</label><input id="mK" value="${esc(m.nick)}" placeholder="What people call you"><label for="mC">Title</label><input id="mC" value="${esc(m.cat)}" placeholder="e.g. Realtor"><label for="mB">Company</label><input id="mB" value="${esc(m.biz)}"><label for="mP">Phone</label><input id="mP" type="tel" inputmode="tel" value="${esc(m.phone)}" placeholder="618-555-0100"><label for="mE">Email</label><input id="mE" type="email" inputmode="email" required value="${esc(m.email)}"><div class="m" style="margin-top:6px">This is also the email ${self?'you sign':'they sign'} in with.</div>
+    ${role==='admin'&&!self?`<label for="mR">Access</label><select id="mR"><option value="member" ${m.role!=='admin'?'selected':''}>Member</option><option value="admin" ${m.role==='admin'?'selected':''}>Admin</option></select>`:''}
+    ${!isNew&&!self&&role==='admin'&&m.active?`<button type="button" class="btn block" style="margin:16px 0 0;color:var(--lost)" data-rm="${m.id}">Archive member</button><div class="m" style="margin-top:6px">Archiving removes their login and hides them from the directory. Their referrals and closed business stay in the totals, and you can restore them anytime.</div>`:''}`,async f=>{
+      const v={name:f.mN.value.trim(),nick:f.mK.value.trim()||null,title:f.mC.value.trim()||null,company:f.mB.value.trim()||null,phone:f.mP.value.trim()||null,email:f.mE.value.trim().toLowerCase()};
+      if(f.mR)v.role=f.mR.value;
+      let id=m.id;
+      if(isNew){const row=await must(sb.from('members').insert(v).select().single());id=row.id}
+      if(pendingPhoto==='remove')v.photo_url=null;
+      else if(pendingPhoto)v.photo_url=await uploadPhoto(id,pendingPhoto);
+      if(self)v.profile_confirmed_at=new Date().toISOString();
+      await must(sb.from('members').update(v).eq('id',id));
+      if(self&&v.email!==String(m.email).toLowerCase())toast('Email changed. Sign in with the new email next time.');
+    })}
 document.addEventListener('click',e=>{
   if(e.target.id==='sheetBg'){closeSheet();return}
   const b=e.target.closest('button');if(!b)return;const d=b.dataset;
@@ -623,6 +644,7 @@ document.addEventListener('click',e=>{
   else if(d.lb){lbCat=+d.lb;render()}
   else if(d.rf){refFilter=d.rf;refLimit=40;render()}
   else if(d.more){refLimit+=60;render()}
+  else if(d.rs){refStatus=d.rs;refLimit=40;render()}
   else if(d.checkin)act(()=>must(sb.from('attendance').insert({meeting_date:d.checkin,member_id:ME,status:'present'})));
   else if(d.share){const u=appUrl(),t="Join us at Breakfast 'n Business: 1st and 3rd Tuesdays, 9 AM in Belleville.";if(navigator.share)navigator.share({title:"Breakfast 'n Business",text:t,url:u}).catch(()=>{});else navigator.clipboard?.writeText(u).then(()=>toast('Link copied'),()=>toast(u))}
   else if(d.copy){const u=appUrl();(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>toast('Link copied'),()=>toast(u))}
@@ -669,20 +691,7 @@ document.addEventListener('click',e=>{
   else if(d.won){const r=referrals.find(x=>String(x.id)===d.won);sheet('Closed won',`<div class="m">${esc(r.prospect)}, from ${esc(M(r.from).name)}</div><label for="sA">Closed business amount</label><input id="sA" type="number" inputmode="decimal" min="0" step="0.01" required placeholder="$0">`,async f=>{await must(sb.from('referrals').update({status:'Won',amount:+f.sA.value||0,closed_at:new Date().toISOString()}).eq('id',r.id))})}
   else if(d.lost){const r=referrals.find(x=>String(x.id)===d.lost);sheet('Closed lost',`<div class="m">${esc(r.prospect)}, from ${esc(M(r.from).name)}</div><label for="sR">Reason</label><select id="sR">${opt(REASONS)}</select><label for="sX">Note (optional)</label><input id="sX">`,async f=>{await must(sb.from('referrals').update({status:'Lost',lost_reason:f.sR.value+(f.sX.value.trim()?': '+f.sX.value.trim():''),closed_at:new Date().toISOString()}).eq('id',r.id))})}
   else if(d.addv){const k=d.addv;sheet('Bringing a visitor',`<div class="m">Only members see this.</div><label for="sV">Visitor name</label><input id="sV" required autocomplete="off"><label for="sB">Company</label><input id="sB" required><label for="sE">Email</label><input id="sE" type="email" inputmode="email" placeholder="name@company.com">`,async f=>{await must(sb.from('visitors').insert({meeting_date:k,name:f.sV.value.trim(),company:f.sB.value.trim(),email:f.sE.value.trim()||null,invited_by:ME}));await must(sb.from('rsvps').upsert({meeting_date:k,member_id:ME,status:'yes',guest_name:null,guest_company:null,guest_email:null}))})}
-  else if(d.editm!==undefined){const isNew=d.editm==='new',m=isNew?{name:'',nick:'',biz:'',cat:'',email:'',phone:'',photo:'',role:'member'}:M(d.editm),self=m.id===ME;pendingPhoto=null;
-    sheet(isNew?'Add a member':self?'My profile':'Edit member',`<div class="pedit"><span id="pPrev">${AV(m,'xxl')}</span><div><label class="btn sm" for="pPhoto" style="margin:0;color:var(--ink);font-size:14px">${m.photo?'Change photo':'Add a headshot'}</label><input id="pPhoto" type="file" accept="image/*" class="vh">${m.photo?'<button type="button" class="link" data-nophoto="1" style="display:block">Remove photo</button>':''}</div></div>
-    <label for="mN">Full name</label><input id="mN" required value="${esc(m.name)}"><label for="mK">Nickname (optional)</label><input id="mK" value="${esc(m.nick)}" placeholder="What people call you"><label for="mC">Title</label><input id="mC" value="${esc(m.cat)}" placeholder="e.g. Realtor"><label for="mB">Company</label><input id="mB" value="${esc(m.biz)}"><label for="mP">Phone</label><input id="mP" type="tel" inputmode="tel" value="${esc(m.phone)}" placeholder="618-555-0100"><label for="mE">Email</label><input id="mE" type="email" inputmode="email" required value="${esc(m.email)}"><div class="m" style="margin-top:6px">This is also the email ${self?'you sign':'they sign'} in with.</div>
-    ${role==='admin'&&!self?`<label for="mR">Access</label><select id="mR"><option value="member" ${m.role!=='admin'?'selected':''}>Member</option><option value="admin" ${m.role==='admin'?'selected':''}>Admin</option></select>`:''}
-    ${!isNew&&!self&&role==='admin'&&m.active?`<button type="button" class="btn block" style="margin:16px 0 0;color:var(--lost)" data-rm="${m.id}">Archive member</button><div class="m" style="margin-top:6px">Archiving removes their login and hides them from the directory. Their referrals and closed business stay in the totals, and you can restore them anytime.</div>`:''}`,async f=>{
-      const v={name:f.mN.value.trim(),nick:f.mK.value.trim()||null,title:f.mC.value.trim()||null,company:f.mB.value.trim()||null,phone:f.mP.value.trim()||null,email:f.mE.value.trim().toLowerCase()};
-      if(f.mR)v.role=f.mR.value;
-      let id=m.id;
-      if(isNew){const row=await must(sb.from('members').insert(v).select().single());id=row.id}
-      if(pendingPhoto==='remove')v.photo_url=null;
-      else if(pendingPhoto)v.photo_url=await uploadPhoto(id,pendingPhoto);
-      await must(sb.from('members').update(v).eq('id',id));
-      if(self&&v.email!==String(m.email).toLowerCase())toast('Email changed. Sign in with the new email next time.');
-    })}
+  else if(d.editm!==undefined)editMember(d.editm);
   else if(d.nophoto){pendingPhoto='remove';$('#pPrev').innerHTML=AV({name:$('#mN').value||'?'},'xxl')}
   else if(d.rm){if(b.dataset.sure){act(()=>must(sb.from('members').update({active:false}).eq('id',d.rm)));closeSheet()}else{b.dataset.sure='1';b.textContent='Tap again to archive'}}
   else if(d.unarchive)act(()=>must(sb.from('members').update({active:true}).eq('id',d.unarchive)));
