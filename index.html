@@ -174,6 +174,7 @@ const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>'$'+Math.round(+n||0).toLocaleString('en-US');
 const MISSION="At Breakfast N' Business, we're flipping the script on professional networking, sunny-side up! Our mission is to sizzle up connections and serve you a delightful platter of referrals and syrupy sweet relationships. Join our breakfast club, and we'll raise a toast to your business growth!";
+const EGGWARD_BIO="Well, good morning, ladies and gentlemen! Eggward here, most pleased to make your acquaintance. I serve as the humble butler, assistant, and occasional keeper of order for Breakfast 'n Business, the finest gathering of business-minded folk in the St. Louis Metro East. My duties include keeping everyone informed, sharing updates, connecting the right people, and ensuring no opportunity is left sitting on the breakfast table. I shall keep things running smoothly, the conversations lively, and the communication flowing. Now then, do carry on with your networking. I'll take it from here. At your service!";
 const REASONS=['Went with someone else','Price','Timing','Not a fit','No response','Other'];
 const DOCCATS=['Governance','Membership','Meetings','Other'];
 const LOGO=`<img class="lg-light" src="logo-light.jpg" alt="Breakfast 'n Business"><img class="lg-dark" src="logo-dark.jpg" alt="Breakfast 'n Business">`;
@@ -540,6 +541,9 @@ function chat(){
   return `<h1>Group chat</h1><p class="sub">Your GroupMe conversation, mirrored here.</p>
   <div class="card"><div class="msgs">${msgs||'<div class="empty" style="text-align:center">New GroupMe messages show up here once the bot is in the group.</div>'}</div>
    <a class="btn pri block" style="margin:16px 0 0" href="${esc(CONFIG.groupmeUrl)}" target="_blank" rel="noopener">Reply in GroupMe</a></div>
+  <h3 class="sec">Meet Eggward</h3><div class="card" style="text-align:center"><img src="eggward-butler.png" alt="Eggward, the group's butler" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='Golden%20Egg%20Butler%20Emblem.png'}else{this.style.display='none'}" style="width:150px;height:150px;border-radius:50%;display:block;margin:4px auto 12px">
+   <div class="t" style="font:800 22px 'Playfair Display',Georgia,serif">Eggward</div><div class="m" style="margin-bottom:10px">Butler, assistant and occasional keeper of order</div>
+   <p style="text-align:left;margin:0;font-size:15px;line-height:1.6">${esc(EGGWARD_BIO)}</p></div>
   <h3 class="sec">Log from GroupMe</h3><div class="card"><div class="row"><div class="grow"><span class="cmd">/ref Name - who and what they need</span><div class="m">Passes a referral to that member</div></div></div><div class="row"><div class="grow"><span class="cmd">/121 Name</span><div class="m">Logs a one-to-one with that member</div></div></div></div>
 `;
 }
