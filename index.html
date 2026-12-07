@@ -347,10 +347,10 @@ function one(){
 const li=(k,label,meta,ic)=>`<button class="li" data-sub="${k}"><span class="ic">${SV(ICON[ic])}</span><span class="grow">${label}<span class="lm">${meta}</span></span><span class="chev">›</span></button>`;
 function more(){
   if(sub==='attend'&&attendSel)return attendPage();
-  if(sub)return `<button class="back" data-sub="">‹ More</button>`+({chat,dir,docs:docsPage,about,admin,install,prior:priorPage,share:sharePage,attend:attendPage,gmset:gmsetPage,export:exportPage})[sub]();
+  if(sub)return `<button class="back" data-sub="">‹ More</button>`+({chat,dir,docs:docsPage,about,admin,install,prior:priorPage,share:sharePage,attend:attendPage,gmset:gmsetPage,export:exportPage,howto:howtoPage})[sub]();
   return `<h1>More</h1>
   <div class="card" style="margin-top:12px">${li('share','Share the app','Link and QR code for guests','share')}${li('install','Add app to home screen','Step-by-step for iPhone and Android','phone')}${can()?li('chat','Group chat','GroupMe, mirrored here','chat'):''}${li('dir','Member directory',`${members.length} members${can()?', with phone and email':''}`,'dir')}${li('prior','Prior years','Closed business, referrals and one-to-ones by year','cal')}${li('docs','Forms and documents',docs.length?`${docs.length} file${docs.length>1?'s':''}`:'Bylaws, applications and more','doc')}${li('about',"About Breakfast 'n Business",'Our mission and how we meet','about')}</div>
-  ${role==='admin'?`<h3 class="sec">Admin</h3><div class="card">${li('admin','Manage members','Add, edit and archive members','admin')}${li('attend','Attendance','Check-ins, excused absences, history','one')}${li('gmset','GroupMe settings','Choose what the bot posts','chat')}${li('export','Presentation export','One-page PDF of the dashboard','doc')}</div>`:''}
+  ${role==='admin'?`<h3 class="sec">Admin</h3><div class="card">${li('admin','Manage members','Add, edit and archive members','admin')}${li('attend','Attendance','Check-ins, excused absences, history','one')}${li('gmset','GroupMe settings','Choose what the bot posts','chat')}${li('export','Presentation export','One-page PDF of the dashboard','doc')}${li('howto','How this app was built','The tools behind it and how to update it','about')}</div>`:''}
   ${can()?'':'<button class="btn block" data-tab="me">Member? Sign in</button>'}`;
 }
 async function loadPrior(){
@@ -503,6 +503,25 @@ async function makePdf(){
     doc.text(String(g),cG,ry,{align:'right'});doc.text(st.board[0]&&'ref_received' in st.board[0]?String(rc):'-',cR,ry,{align:'right'});doc.setFont('helvetica','bold');doc.text(String(g+rc),R,ry,{align:'right'})});
   doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...mute);doc.text("Breakfast 'n Business  |  1st and 3rd Tuesdays, 9 AM, Belleville",W/2,772,{align:'center'});
   return {doc,name:`BnB-Dashboard-${todayISO()}.pdf`};
+}
+
+// ---------- admin: how this app was built ----------
+function howtoPage(){
+  const part=(t,where,what)=>`<div class="row"><div class="grow"><div class="t">${t}</div><div class="m" style="color:var(--accInk);font-weight:600">${where}</div><div class="m" style="margin-top:2px">${what}</div></div></div>`;
+  return `<h1>How this app was built</h1><p class="sub">Built in December 2026 with help from Claude. It runs on a few free services that work together, and it costs $0 a year.</p>
+  <h3 class="sec">The pieces</h3><div class="card">
+   ${part('Cloudflare Pages','bnb-app-8ye.pages.dev','Hosts the app, meaning the web address members open. It copies the files from GitHub automatically whenever they change.')}
+   ${part('GitHub','github.com/atambrose/bnb-app','Stores the app\'s files: index.html (the whole app), the logos, icons and Eggward\'s picture.')}
+   ${part('Supabase','supabase.com, project qcmujqhudjexogwpktzz','The back end. Holds the database (members, referrals, one-to-ones, RSVPs, attendance, history), sends sign-in codes, stores headshots and documents, runs the scheduled GroupMe posts, and runs the bot\'s "groupme" function.')}
+   ${part('GroupMe bot (Eggward)','dev.groupme.com, under Bots','Copies new group messages into the app, logs /ref and /121, and posts reminders and shoutouts. His name and picture are changed there.')}
+   ${part('Gmail','Supabase > Authentication > Emails > SMTP Settings','Sends the sign-in code emails. Swap in the group Gmail here when it is ready.')}
+   ${part('cron-job.org','Daily ping','Visits Supabase once a day so the free project never pauses from inactivity.')}
+  </div>
+  <h3 class="sec">To update the app</h3><div class="card"><ol style="margin:0;padding-left:20px;line-height:1.6"><li>Get the new <b>index.html</b> file.</li><li>In GitHub, open the repository, tap <b>Add file</b>, then <b>Upload files</b>, and drag it in. It replaces the old one.</li><li>Tap <b>Commit changes</b>. Cloudflare updates the app in about a minute.</li><li>Close the app fully and reopen it.</li></ol>
+   <div class="m" style="margin-top:10px">Updating index.html never touches members, referrals or any other saved data. That all lives in Supabase.</div></div>
+  <h3 class="sec">To change the database</h3><div class="card"><div class="m" style="font-size:15px">In Supabase, open <b>SQL Editor</b>, then <b>New query</b>, paste the script, and tap <b>Run</b>. You can also view or fix any data directly under <b>Table Editor</b>, which works like a spreadsheet.</div></div>
+  <h3 class="sec">Keep these private</h3><div class="card"><div class="m" style="font-size:15px">Never share the Gmail app password, the GroupMe token, the Supabase secret key or the GroupMe bot ID. The "publishable key" inside index.html is safe to be public. The security rules in Supabase decide what each person can see.</div></div>
+  <h3 class="sec">Good to know</h3><div class="card"><div class="m" style="font-size:15px">Each service is under Andy's accounts today. It's worth adding a second trusted person to Supabase, GitHub and Cloudflare so the group is never locked out. Free limits: 500 MB of data and 1 GB of files in Supabase, far more than the group will use.</div></div>`;
 }
 
 function about(){
