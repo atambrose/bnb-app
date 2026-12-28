@@ -178,7 +178,9 @@ const EGGWARD_BIO="Well, good morning, ladies and gentlemen! Eggward here, most 
 const REASONS=['Went with someone else','Price','Timing','Not a fit','No response','Other'];
 const DOCCATS=['Governance','Membership','Meetings','Other'];
 const LOGO=`<img class="lg-light" src="logo-light.jpg" alt="Breakfast 'n Business"><img class="lg-dark" src="logo-dark.jpg" alt="Breakfast 'n Business">`;
-const MAPQ=encodeURIComponent(CONFIG.mapSearch);
+let settings={},details={},spNames={};
+const place=k=>(k&&details[k]&&details[k].address)||settings.place||CONFIG.place;
+const mapQ=k=>encodeURIComponent(k&&details[k]&&details[k].address?details[k].address:settings.place&&settings.place!==CONFIG.place?settings.place:CONFIG.mapSearch);
 const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const todayISO=()=>iso(new Date());
 const configured=!/PASTE_/.test(CONFIG.url+CONFIG.key);
@@ -191,7 +193,7 @@ for(let y=CONFIG.firstYear;y<=Math.max(CONFIG.firstYear,new Date().getFullYear()
 // ---------- state ----------
 let session=null,ME=null,role='visitor',notOnRoster=false,loaded=false;
 let everyone=[],members=[],referrals=[],o2o=[],speakers={},rsvps={},subs={},visitors={},docs=[],stats=null,chatMsgs=[],autos=[],cancels={},lifetime={},prior=null,refLimit=40,attendance={},attendSel=null,welcomed=false,refStatus='all';
-let tab='home',sub='',lbCat=0,refFilter='mine',showAll=false,q='',linkSent='';
+let tab='home',sub='',lbCat=0,homeView='mine',o1View='mine',o1Limit=20,refFilter='mine',showAll=false,q='',linkSent='';
 let theme='auto';try{theme=localStorage.getItem('bnb-theme')||'auto'}catch(e){}
 let pendingPhoto=null,os=/android/i.test(navigator.userAgent)?'and':'ios',installPrompt=null;
 const DAYS=['Monday','Tuesday','Wednesday','Thursday','Friday'],TIMES=['7:00 AM','8:00 AM','9:00 AM','12:00 PM','5:00 PM'];
@@ -223,11 +225,12 @@ const must=async p=>{const{data,error}=await p;if(error)throw error;return data}
 // ---------- load everything ----------
 async function loadAll(){
   try{
-    const [dir,sp,st,dc,mc,lt]=await Promise.all([sb.from('member_directory').select('*').order('name'),sb.from('speakers').select('*'),sb.rpc('group_stats'),sb.from('documents').select('*').order('created_at',{ascending:false}),sb.from('meeting_cancellations').select('*'),sb.rpc('member_lifetime')]);
+    const [dir,sp,st,dc,mc,lt,se,md]=await Promise.all([sb.from('member_directory').select('*').order('name'),sb.from('speakers').select('*'),sb.rpc('group_stats'),sb.from('documents').select('*').order('created_at',{ascending:false}),sb.from('meeting_cancellations').select('*'),sb.rpc('member_lifetime'),sb.from('app_settings').select('*'),sb.from('meeting_details').select('*')]);
+    settings={};(se.data||[]).forEach(r=>settings[r.key]=r.value);details={};(md.data||[]).forEach(r=>details[r.meeting_date]=r);
     lifetime={};(Array.isArray(lt.data)?lt.data:[]).forEach(x=>lifetime[x.id]=x);
     cancels={};(mc.data||[]).forEach(c=>cancels[c.meeting_date]=c.reason||'');
     everyone=(dir.data||[]).map(mapM);members=everyone;
-    speakers={};(sp.data||[]).forEach(r=>speakers[r.meeting_date]=r.member_id);
+    speakers={};spNames={};(sp.data||[]).forEach(r=>{speakers[r.meeting_date]=r.member_id||'other';if(!r.member_id)spNames[r.meeting_date]=r.speaker_name||''});
     stats=st.data||null;
     docs=(dc.data||[]).map(d=>({id:d.id,t:d.title,cat:d.category,vis:d.visibility,bucket:d.bucket,path:d.path,type:/\.docx?$/i.test(d.file_name||'')?'DOC':/\.(png|jpe?g)$/i.test(d.file_name||'')?'IMG':'PDF',upd:new Date(d.created_at).toLocaleDateString('en-US',{month:'short',year:'numeric'})}));
     ME=null;role='visitor';notOnRoster=false;referrals=[];o2o=[];rsvps={};subs={};visitors={};
@@ -242,8 +245,8 @@ async function loadAll(){
         attendance={};(at.data||[]).forEach(a=>(attendance[a.meeting_date]=attendance[a.meeting_date]||{})[a.member_id]=a);
         referrals=(rf.data||[]).map(r=>({id:r.id,from:r.from_member,to:r.to_member,prospect:r.prospect,note:r.note||'',status:r.status,amount:+r.amount||0,reason:r.lost_reason||'',date:r.created_at,hist:!!r.historical}));
         o2o=(oo.data||[]).map(o=>({id:o.id,a:o.member_a,b:o.member_b,date:o.met_on,by:o.created_by}));
-        (rs.data||[]).forEach(r=>{(rsvps[r.meeting_date]=rsvps[r.meeting_date]||{})[r.member_id]=r.status;if(r.status==='no')(subs[r.meeting_date]=subs[r.meeting_date]||{})[r.member_id]={name:r.guest_name,biz:r.guest_company,email:r.guest_email}});
-        (vs.data||[]).forEach(v=>(visitors[v.meeting_date]=visitors[v.meeting_date]||[]).push({id:v.id,name:v.name,biz:v.company||'',email:v.email||'',by:v.invited_by}));
+        (rs.data||[]).forEach(r=>{(rsvps[r.meeting_date]=rsvps[r.meeting_date]||{})[r.member_id]=r.status;if(r.status==='no')(subs[r.meeting_date]=subs[r.meeting_date]||{})[r.member_id]={name:r.guest_name,biz:r.guest_company,email:r.guest_email,phone:r.guest_phone||''}});
+        (vs.data||[]).forEach(v=>(visitors[v.meeting_date]=visitors[v.meeting_date]||[]).push({id:v.id,name:v.name,biz:v.company||'',email:v.email||'',phone:v.phone||'',by:v.invited_by,date:v.meeting_date}));
         if(ap.data){push=ap.data.push;const p=ap.data.prefs||{};ALERTS.forEach(a=>{if(p[a.k])Object.assign(a,p[a.k])})}
       }else notOnRoster=true;
     }
@@ -265,6 +268,11 @@ function adminBlock(m){
   if(m.key in cancels)return `<div class="acts"><button class="btn sm" data-restore="${m.key}">Put meeting back on</button></div>`;
   return `<div><button class="link" data-madmin="${m.key}">Admin options</button></div>`;
 }
+const spLabel=k=>{const s=speakers[k];return !s?'':s==='other'?(spNames[k]||'Guest speaker'):M(s).name};
+const mDay=k=>meetings.find(x=>x.key===k).dt.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'});
+const nextAfter=k=>meetings.find(m=>m.key>k&&!(m.key in cancels));
+function eduOf(k){const d=details[k];if(d&&d.edu_member)return {name:M(d.edu_member).name,set:true};if(d&&d.edu_name)return {name:d.edu_name,set:true};const n=nextAfter(k);return {name:n?spLabel(n.key):'',set:false}}
+const eduLine=k=>{const e=eduOf(k);return `<div class="m">Eggducation Moment: ${e.name?`<b style="color:var(--ink);font-weight:600">${esc(e.name)}</b>`:'not set yet'}</div>`};
 const going=k=>Object.values(rsvps[k]||{}).filter(v=>v==='yes').length;
 
 function chrome(){
@@ -290,34 +298,38 @@ function rsvpBlock(m){
 function home(){
   const s=stats||{closed_amount:0,won:0,closed:0,referrals:0,one_to_ones:0,board:[]};
   const nm=nextMeeting(),sp=speakers[nm.key],open=mine().length;
-  const cats=[['Generated','generated',money,'Closed business from referrals they gave'],['Received','received',money,'Closed business that went into their pocket'],['Referrals','given',v=>v,'Referrals given, any status'],['1-to-1s','o2o',v=>v,'One-to-ones held']];
+  const cats=[['Referrals','given',v=>v,'Referrals given, any status'],['Generated','generated',money,'Closed business from referrals they gave'],['Received','received',money,'Closed business that went into their pocket'],['1-to-1s','o2o',v=>v,'One-to-ones held']];
   const [,key,fmt,desc]=cats[lbCat];
   const rows=(s.board||[]).map(b=>({id:b.id,name:b.name,former:b.active===false,v:+b[key]||0})).filter(r=>r.v>0).sort((a,b)=>b.v-a.v).slice(0,5),max=rows[0]?.v||1;
-  const next=`<div class="card"><h2>${can()?'Next meeting':'Visit us'}</h2><div style="display:flex;gap:12px;align-items:center"><div class="date next"><span>${mon(nm.dt)}</span><b>${nm.dt.getDate()}</b></div><div class="grow"><div class="t">${sp?esc(M(sp).name)+' speaking':'Speaker slot open'}</div><div class="m">${nm.ext?'9:00 to 10:45 AM':'9:00 to 10:00 AM'} · ${esc(CONFIG.place)}</div></div></div>
+  const next=`<div class="card"><h2>${can()?'Next meeting':'Visit us'}</h2><div style="display:flex;gap:12px;align-items:center"><div class="date next"><span>${mon(nm.dt)}</span><b>${nm.dt.getDate()}</b></div><div class="grow"><div class="t">${sp?esc(spLabel(nm.key))+' speaking':'Speaker slot open'}</div>${eduLine(nm.key)}<div class="m">${nm.ext?'9:00 to 10:45 AM':'9:00 to 10:00 AM'} · ${esc(place(nm.key))}</div></div></div>
    ${can()?rsvpBlock(nm):'<div class="m" style="margin-top:10px">Guests are always welcome. 1st and 3rd Tuesdays at 9:00 AM.</div>'}
-   <div class="acts"><button class="btn sm" data-map="1">${ICONPIN}Directions</button><button class="btn sm" data-tab="cal">Full calendar</button></div></div>`;
-  const stat=`<div class="kpis">
-   <div class="kpi big"><b>${money(s.closed_amount)}</b><span>Closed business in ${s.year||new Date().getFullYear()}${s.won?`, from ${s.won} referral${s.won>1?'s':''}`:'. Nothing closed yet.'}</span></div>
+   <div class="acts"><button class="btn sm" data-map="${nm.key}">${ICONPIN}Directions</button><button class="btn sm" data-tab="cal">Full calendar</button></div></div>`;
+  const yr=s.year||new Date().getFullYear(),me=(s.board||[]).find(b=>b.id===ME)||{},showMine=can()&&ME&&homeView==='mine';
+  const groupK=`<div class="kpi big"><b>${money(s.closed_amount)}</b><span>Closed business in ${yr}${s.won?`, from ${s.won} referral${s.won>1?'s':''}`:'. Nothing closed yet.'}</span></div>
    <div class="kpi"><b>${s.referrals}</b><span>Referrals passed</span></div>
-   <div class="kpi"><b>${s.one_to_ones}</b><span>One-to-ones</span></div>
-   ${(()=>{const w=s.won_tracked??s.won;return `<div class="kpi"><b>${s.closed?Math.round(w/s.closed*100)+'%':'–'}</b><span>${s.closed?`Win rate, ${w} of ${s.closed} closed in the app`:'Win rate, once referrals close in the app'}</span></div>`})()}
-   <div class="kpi"><b>${members.length}</b><span>Members</span></div></div>
+   <div class="kpi"><b>${s.one_to_ones}</b><span>One-to-ones</span></div>`;
+  const mineK=`<div class="kpi big"><b>${money(me.received)}</b><span>Closed business you received in ${yr}</span></div>
+   <div class="kpi"><b>${me.given||0}</b><span>Referrals you gave</span></div>
+   <div class="kpi"><b>${me.ref_received||0}</b><span>Referrals you received</span></div>
+   <div class="kpi"><b>${me.o2o||0}</b><span>Your one-to-ones</span></div>
+   <div class="kpi"><b>${money(me.generated)}</b><span>Business your referrals generated</span></div>`;
+  const stat=`${can()&&ME?`<div class="seg" style="margin:4px 0 10px"><button data-hv="mine" class="${showMine?'on':''}">Mine</button><button data-hv="group" class="${showMine?'':'on'}">Group</button></div>`:''}<div class="kpis">${showMine?mineK:groupK}</div>
   <div class="card"><h2>Leaderboard</h2><div class="seg">${cats.map((c,i)=>`<button data-lb="${i}" class="${lbCat==i?'on':''}">${c[0]}</button>`).join('')}</div>
    <div class="m" style="margin:10px 0 2px">${desc}</div>
    ${rows.map((r,i)=>`<div class="lb ${i?'':'first'}"><span class="r">${i+1}</span><span class="n">${esc(r.name||M(r.id).name)}${r.former?' <span style="font-weight:400;color:var(--mute)">(former)</span>':''}</span><span class="v">${fmt(r.v)}</span><div class="bar"><i style="width:${r.v/max*100}%"></i></div></div>`).join('')||'<div class="empty">Nothing logged yet</div>'}</div>`;
   if(!can())return `<div class="hero">${LOGO}<p class="mission">${esc(MISSION)}</p></div>${next}<h3 class="sec">Our results this year</h3>${stat}<button class="btn block" data-tab="me">Member? Sign in</button>`;
-  return `<h1>Hello, ${esc(first(ME))}</h1><p class="sub">Here's where the group stands this year.</p>
+  return `<h1>Hello, ${esc(first(ME))}</h1><p class="sub">${homeView==='mine'?"Here's how your year is going.":"Here's where the group stands this year."}</p>
   ${checkinCard()}${open?`<button class="btn block pri" data-tab="ref">You have ${open} referral${open>1?'s':''} to update</button>`:''}${stat}${next}`;
 }
 
 function cal(){
   const up=upcoming(),nm=nextMeeting(),list=showAll?up:up.slice(0,6);
-  return `<h1>Calendar</h1>${checkinCard()}<p class="sub">1st and 3rd Tuesdays, 9:00 to 10:00 AM at the ${esc(CONFIG.place)}. The last meeting of each quarter runs to 10:45 for members.</p>
+  return `<h1>Calendar</h1>${checkinCard()}<p class="sub">1st and 3rd Tuesdays, 9:00 to 10:00 AM at the ${esc(place())}. The last meeting of each quarter runs to 10:45 for members.</p>
   <div class="card">${list.map(m=>{
     const sp=speakers[m.key],vs=visitors[m.key]||[],g=going(m.key),gs=Object.keys(subs[m.key]||{}).length+vs.length;
     if(m.key in cancels)return `<div class="row" style="opacity:.75"><div class="date"><span>${mon(m.dt)}</span><b>${m.dt.getDate()}</b></div><div class="grow"><div class="t" style="text-decoration:line-through">Breakfast meeting</div><span class="pill p-Lost">Canceled</span>${cancels[m.key]?`<div class="m" style="margin-top:4px">${esc(cancels[m.key])}</div>`:''}${adminBlock(m)}</div></div>`;
-    return `<div class="row"><div class="date ${m===nm?'next':''}"><span>${mon(m.dt)}</span><b>${m.dt.getDate()}</b></div><div class="grow"><div class="t">${sp?esc(M(sp).name)+' speaking':'<span class="m">Speaker slot open</span>'}</div><div class="m">${m.ext?'9:00 to 10:45 AM':'9:00 to 10:00 AM'}${can()&&g?` · ${g} going`:''}${can()&&gs?` · ${gs} guest${gs>1?'s':''}`:''}</div>${m.ext?'<span class="tag">Member business meeting after</span>':''}
-    <div><button class="link" data-map="1">${ICONPIN}${esc(CONFIG.place)}</button></div>${can()?rsvpBlock(m):''}${adminBlock(m)}</div></div>`}).join('')}
+    return `<div class="row"><div class="date ${m===nm?'next':''}"><span>${mon(m.dt)}</span><b>${m.dt.getDate()}</b></div><div class="grow"><div class="t">${sp?esc(spLabel(m.key))+' speaking':'<span class="m">Speaker slot open</span>'}</div>${eduLine(m.key)}<div class="m">${m.ext?'9:00 to 10:45 AM':'9:00 to 10:00 AM'}${can()&&g?` · ${g} going`:''}${can()&&gs?` · ${gs} guest${gs>1?'s':''}`:''}</div>${m.ext?'<span class="tag">Member business meeting after</span>':''}
+    <div><button class="link" data-map="${m.key}">${ICONPIN}${esc(place(m.key))}</button></div>${can()?rsvpBlock(m):''}${adminBlock(m)}</div></div>`}).join('')}
   ${showAll||up.length<=6?'':`<button class="btn block" style="margin:8px 0 0" data-all="1">Show all upcoming</button>`}</div>
   ${can()?'':'<p class="note">Members can RSVP, sign up to speak and bring visitors.</p>'}`;
 }
@@ -348,16 +360,16 @@ function one(){
   <button class="btn block pri" data-new1="">Log a one-to-one</button>
   <div class="card"><h2>Your progress<small>${done} of ${others.length}</small></h2><div class="prog"><i style="width:${others.length?done/others.length*100:0}%"></i></div>
    <label style="margin-top:14px">Still to meet</label>${not.map(m=>`<span class="chip">${esc(m.name)}</span>`).join('')||'<div class="m">You have met everyone.</div>'}</div>
-  <h3 class="sec">Recent</h3><div class="card">${o2o.slice(0,10).map(o=>`<div class="row" style="align-items:center"><div class="grow"><div class="t">${esc(M(o.a).name)} &amp; ${esc(M(o.b).name)}</div><div class="m">${new Date(o.date+'T12:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}</div></div>${o.by===ME||role==='admin'?`<button class="x" aria-label="Delete" data-rm1="${o.id}">×</button>`:''}</div>`).join('')||'<div class="empty">No one-to-ones logged yet.</div>'}</div>`;
+  <h3 class="sec">Logged one-to-ones</h3><div class="card"><div class="seg" style="margin-bottom:6px"><button data-o1v="mine" class="${o1View==='mine'?'on':''}">Mine</button><button data-o1v="all" class="${o1View==='all'?'on':''}">Everyone</button></div>${(()=>{const L=o1View==='mine'?o2o.filter(o=>o.a===ME||o.b===ME):o2o;return L.slice(0,o1Limit).map(o=>`<div class="row" style="align-items:center"><div class="grow"><div class="t">${o1View==='mine'?'With '+esc(M(o.a===ME?o.b:o.a).name):esc(M(o.a).name)+' &amp; '+esc(M(o.b).name)}</div><div class="m">${new Date(o.date+'T12:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}</div></div>${o.by===ME||role==='admin'?`<button class="x" aria-label="Delete" data-rm1="${o.id}">×</button>`:''}</div>`).join('')+(L.length>o1Limit?`<button class="btn block" style="margin:10px 0 0" data-o1more="1">Show more (${L.length-o1Limit} older)</button>`:'')||`<div class="empty">${o1View==='mine'?"You haven't logged any one-to-ones yet.":'No one-to-ones logged yet.'}</div>`})()}</div>`;
 }
 
 const li=(k,label,meta,ic)=>`<button class="li" data-sub="${k}"><span class="ic">${SV(ICON[ic])}</span><span class="grow">${label}<span class="lm">${meta}</span></span><span class="chev">›</span></button>`;
 function more(){
   if(sub==='attend'&&attendSel)return attendPage();
-  if(sub)return `<button class="back" data-sub="">‹ More</button>`+({chat,dir,docs:docsPage,about,admin,install,prior:priorPage,share:sharePage,attend:attendPage,gmset:gmsetPage,export:exportPage,howto:howtoPage})[sub]();
+  if(sub)return `<button class="back" data-sub="">‹ More</button>`+({chat,dir,visitors:visitorsPage,docs:docsPage,about,admin,install,prior:priorPage,share:sharePage,attend:attendPage,gmset:gmsetPage,export:exportPage,howto:howtoPage})[sub]();
   return `<h1>More</h1>
-  <div class="card" style="margin-top:12px">${li('share','Share the app','Link and QR code for guests','share')}${li('install','Add app to home screen','Step-by-step for iPhone and Android','phone')}${can()?li('chat','Group chat','GroupMe, mirrored here','chat'):''}${li('dir','Member directory',`${members.length} members${can()?', with phone and email':''}`,'dir')}${li('prior','Prior years','Closed business, referrals and one-to-ones by year','cal')}${li('docs','Forms and documents',docs.length?`${docs.length} file${docs.length>1?'s':''}`:'Bylaws, applications and more','doc')}${li('about',"About Breakfast 'n Business",'Our mission and how we meet','about')}</div>
-  ${role==='admin'?`<h3 class="sec">Admin</h3><div class="card">${li('admin','Manage members','Add, edit and archive members','admin')}${li('attend','Attendance','Check-ins, excused absences, history','one')}${li('gmset','GroupMe settings','Choose what the bot posts','chat')}${li('export','Presentation export','One-page PDF of the dashboard','doc')}${li('howto','How this app was built','The tools behind it and how to update it','about')}</div>`:''}
+  <div class="card" style="margin-top:12px">${li('share','Share the app','Link and QR code for guests','share')}${li('install','Add app to home screen','Step-by-step for iPhone and Android','phone')}${can()?li('chat','Group chat','GroupMe, mirrored here','chat'):''}${li('dir','Member directory',`${members.length} members${can()?', with phone and email':''}`,'dir')}${can()?li('visitors','Past visitors',(()=>{const n=pastVisitors().length;return n?`${n} guest${n>1?'s':''}, with contact info`:'Guests who have visited'})(),'dir'):''}${li('prior','Prior years','Closed business, referrals and one-to-ones by year','cal')}${li('docs','Forms and documents',docs.length?`${docs.length} file${docs.length>1?'s':''}`:'Bylaws, applications and more','doc')}${li('about',"About Breakfast 'n Business",'Our mission and how we meet','about')}</div>
+  ${role==='admin'?`<h3 class="sec">Admin</h3><div class="card">${li('admin','Manage members','Add, edit and archive members','admin')}${li('attend','Attendance','Check-ins, excused absences, history','one')}<button class="li" data-gloc="1"><span class="ic">${SV(ICON.cal)}</span><span class="grow">Meeting location<span class="lm">${esc(place())}</span></span><span class="chev">›</span></button>${li('gmset','GroupMe settings','Choose what the bot posts','chat')}${li('export','Presentation export','One-page PDF of the dashboard','doc')}${li('howto','How this app was built','The tools behind it and how to update it','about')}</div>`:''}
   ${can()?'':'<button class="btn block" data-tab="me">Member? Sign in</button>'}`;
 }
 async function loadPrior(){
@@ -534,7 +546,7 @@ function howtoPage(){
 function about(){
   return `<div class="hero">${LOGO}</div>
   <h3 class="sec">Our mission</h3><div class="card"><p class="mission">${esc(MISSION)}</p></div>
-  <h3 class="sec">When and where</h3><div class="card"><div class="t">1st and 3rd Tuesdays, 9:00 to 10:00 AM</div><div class="m">${esc(CONFIG.place)}. Guests are always welcome.</div><div class="acts"><button class="btn sm" data-map="1">${ICONPIN}Directions</button><button class="btn sm" data-tab="cal">See the calendar</button></div></div>`;
+  <h3 class="sec">When and where</h3><div class="card"><div class="t">1st and 3rd Tuesdays, 9:00 to 10:00 AM</div><div class="m">${esc(place())}. Guests are always welcome.</div><div class="acts"><button class="btn sm" data-map="1">${ICONPIN}Directions</button><button class="btn sm" data-tab="cal">See the calendar</button></div></div>`;
 }
 function chat(){
   let day='';
@@ -557,6 +569,33 @@ function chat(){
 function dirList(){
   const s=q.trim().toLowerCase();
   return members.filter(m=>!s||[m.name,m.nick,m.biz,m.cat].join(' ').toLowerCase().includes(s)).map(m=>`<button class="li" data-contact="${m.id}">${AV(m,'lg')}<span class="grow">${esc(m.name)}${m.nick?` <span style="font-weight:400;color:var(--mute)">(${esc(m.nick)})</span>`:''}<span class="lm">${esc(m.cat)} · ${esc(m.biz)}</span>${lifetime[m.id]?`<span class="lm" style="color:var(--accInk);font-weight:600">${lifetime[m.id].given} given · ${lifetime[m.id].received} received</span>`:''}</span><span class="chev">›</span></button>`).join('')||'<div class="empty">No one matches that search.</div>';
+}
+function pastVisitors(){
+  const by={},add=(v,date,how,mid)=>{const k=(v.email||'').trim().toLowerCase()||(v.name||'').trim().toLowerCase();if(!k)return;
+    const p=by[k]||(by[k]={name:v.name,biz:v.biz||'',email:v.email||'',phone:v.phone||'',visits:[]});
+    if(!p.phone&&v.phone)p.phone=v.phone;if(!p.email&&v.email)p.email=v.email;if(!p.biz&&v.biz)p.biz=v.biz;p.visits.push({date,how,mid})};
+  Object.entries(visitors).forEach(([d,vs])=>vs.forEach(v=>add(v,d,'guest',v.by)));
+  Object.entries(subs).forEach(([d,ms])=>Object.entries(ms).forEach(([mid,v])=>add(v,d,'sub',mid)));
+  return Object.values(by).map(p=>{p.visits.sort((a,b)=>b.date.localeCompare(a.date));p.last=p.visits[0].date;return p}).sort((a,b)=>b.last.localeCompare(a.last)||a.name.localeCompare(b.name));
+}
+const vDate=d=>new Date(d+'T12:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
+function visList(){
+  const s=q.trim().toLowerCase(),t=todayISO();
+  return pastVisitors().filter(p=>!s||[p.name,p.biz,p.email,p.phone].join(' ').toLowerCase().includes(s)).map((p,i)=>{const v=p.visits[0];
+    return `<button class="li" data-vis="${esc(p.email.toLowerCase()||p.name.toLowerCase())}">${AV({name:p.name},'lg')}<span class="grow">${esc(p.name)}<span class="lm">${esc(p.biz)}</span><span class="lm">${v.date>t?'Coming '+vDate(v.date):'Last visit '+vDate(v.date)} · ${v.how==='sub'?'sub for ':'guest of '}${esc(first(v.mid))}${p.visits.length>1?` · ${p.visits.length} visits`:''}</span></span><span class="chev">›</span></button>`}).join('')||'<div class="empty">'+(s?'No one matches that search.':'No visitors logged yet. Guests show up here once a member adds them to a meeting.')+'</div>';
+}
+function visitorsPage(){
+  return `<h1>Past visitors</h1><p class="sub">Guests members brought, and subs sent in their place. Tap anyone for their contact info.</p>
+  <input class="search" id="visQ" type="search" placeholder="Search by name, company, email or phone" value="${esc(q)}" aria-label="Search visitors">
+  <div class="card" id="visList">${visList()}</div>`;
+}
+function visitorSheet(key){
+  const p=pastVisitors().find(x=>(x.email.toLowerCase()||x.name.toLowerCase())===key);if(!p)return;
+  const tel=(p.phone||'').replace(/\D/g,'');
+  sheet(p.name,`<div style="display:flex;gap:14px;align-items:center">${AV({name:p.name},'xxl')}<div class="m">${esc(p.biz)}</div></div>
+   <div class="acts" style="margin-top:14px">${tel?`<a class="btn pri" style="flex:1" href="tel:${tel}">Call</a><a class="btn" style="flex:1" href="sms:${tel}">Text</a>`:''}${p.email?`<a class="btn" style="flex:1" href="mailto:${esc(p.email)}">Email</a>`:''}</div>
+   <div style="margin-top:12px"><div class="cline"><span class="m">Company</span><span class="v">${esc(p.biz)||'–'}</span></div><div class="cline"><span class="m">Email</span><span class="v">${esc(p.email)||'–'}</span></div><div class="cline"><span class="m">Phone</span><span class="v">${esc(p.phone)||'–'}</span></div></div>
+   <h3 class="sec" style="margin:16px 0 4px">Visits</h3>${p.visits.map(v=>`<div class="cline"><span class="m">${vDate(v.date)}</span><span class="v">${v.how==='sub'?'Sub for ':'Guest of '}${esc(M(v.mid).name)}</span></div>`).join('')}`,null);
 }
 function dir(){
   return `<h1>Members</h1><p class="sub">${can()?'Tap anyone to call, text or email.':'One member per profession. Ask any of us for an introduction.'}</p>
@@ -712,8 +751,15 @@ document.addEventListener('click',e=>{
   else if(d.alert){ALERTS[d.alert].on=!ALERTS[d.alert].on;saveAlerts();render()}
   else if(d.conf)act(()=>must(sb.from('referrals').update({status:'Confirmed'}).eq('id',d.conf)));
   else if(d.sp)act(async()=>{await must(sb.from('speakers').insert({meeting_date:d.sp,member_id:ME}));await must(sb.from('rsvps').upsert({meeting_date:d.sp,member_id:ME,status:'yes',guest_name:null,guest_company:null,guest_email:null}))});
-  else if(d.assign){const k=d.assign,cur=speakers[k];sheet(cur?'Change speaker':'Assign speaker',`<div class="m">${esc(meetings.find(x=>x.key===k).dt.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'}))}</div><label for="aS">Speaker</label><select id="aS">${members.map(m=>`<option value="${m.id}" ${m.id===cur?'selected':''}>${esc(m.name)}, ${esc(m.biz)}</option>`).join('')}</select>`,async f=>{if(cur)await must(sb.from('speakers').delete().eq('meeting_date',k));await must(sb.from('speakers').insert({meeting_date:k,member_id:f.aS.value}))})}
-  else if(d.madmin){const k=d.madmin,sp=speakers[k];sheet('Admin options',`<div class="m">${esc(meetings.find(x=>x.key===k).dt.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'}))}${sp?` · ${esc(M(sp).name)} speaking`:' · Speaker slot open'}</div><button type="button" class="btn block" style="margin:14px 0 8px" data-assign="${k}">${sp?'Change speaker':'Assign a speaker'}</button>${sp?`<button type="button" class="btn block" style="margin:0 0 8px" data-unassign="${k}">Remove speaker</button>`:''}<button type="button" class="btn block" style="margin:0;color:var(--lost)" data-cancel="${k}">Cancel this meeting</button>`,null)}
+  else if(d.assign){const k=d.assign,cur=speakers[k];sheet(cur?'Change speaker':'Assign speaker',`<div class="m">${esc(mDay(k))}</div><label for="aS">Speaker</label><select id="aS" data-other="aNw">${members.map(m=>`<option value="${m.id}" ${m.id===cur?'selected':''}>${esc(m.name)}, ${esc(m.biz)}</option>`).join('')}<option value="other" ${cur==='other'?'selected':''}>Other (type a name)</option></select><div id="aNw" ${cur==='other'?'':'hidden'}><label for="aN">Speaker's name</label><input id="aN" ${cur==='other'?'required':''} value="${esc(spNames[k]||'')}" placeholder="Name, and company if you like"></div>`,async f=>{const o=f.aS.value==='other';if(o&&!f.aN.value.trim())throw new Error("Type the speaker's name.");if(cur)await must(sb.from('speakers').delete().eq('meeting_date',k));await must(sb.from('speakers').insert(o?{meeting_date:k,member_id:null,speaker_name:f.aN.value.trim()}:{meeting_date:k,member_id:f.aS.value}))})}
+  else if(d.edu){const k=d.edu,cur=details[k]||{},n=nextAfter(k),auto=n?spLabel(n.key):'',sel=cur.edu_member||(cur.edu_name?'other':'auto');sheet('Eggducation Moment',`<div class="m">${esc(mDay(k))}. By default it goes to whoever is speaking at the next meeting${n?` (${esc(mDay(n.key))})`:''}.</div><label for="eS">Who covers it</label><select id="eS" data-other="eNw"><option value="auto" ${sel==='auto'?'selected':''}>Automatic: ${auto?esc(auto):'next speaker, not set yet'}</option>${members.map(m=>`<option value="${m.id}" ${m.id===sel?'selected':''}>${esc(m.name)}, ${esc(m.biz)}</option>`).join('')}<option value="other" ${sel==='other'?'selected':''}>Other (type a name)</option></select><div id="eNw" ${sel==='other'?'':'hidden'}><label for="eN">Name</label><input id="eN" ${sel==='other'?'required':''} value="${esc(cur.edu_name||'')}"></div>`,async f=>{const v=f.eS.value;if(v==='other'&&!f.eN.value.trim())throw new Error('Type a name.');await must(sb.from('meeting_details').upsert({meeting_date:k,edu_member:v==='auto'||v==='other'?null:v,edu_name:v==='other'?f.eN.value.trim():null,updated_at:new Date().toISOString()}))})}
+  else if(d.mloc){const k=d.mloc,cur=(details[k]||{}).address||'';sheet('Location for this meeting',`<div class="m">${esc(mDay(k))}. Leave blank to use the usual location: ${esc(settings.place||CONFIG.place)}.</div><label for="lA">Location or address</label><input id="lA" value="${esc(cur)}" placeholder="e.g. 123 Main St, Belleville, IL">`,async f=>{await must(sb.from('meeting_details').upsert({meeting_date:k,address:f.lA.value.trim()||null,updated_at:new Date().toISOString()}))})}
+  else if(d.gloc)sheet('Meeting location',`<div class="m">Where we usually meet. It shows on the calendar, Home, directions and GroupMe reminders. To move just one meeting, use Admin options on that meeting.</div><label for="gL">Location or address</label><input id="gL" required value="${esc(settings.place||CONFIG.place)}" placeholder="e.g. Strano office, Carlisle Ave, Belleville">`,async f=>{await must(sb.from('app_settings').upsert({key:'place',value:f.gL.value.trim()}))});
+  else if(d.hv){homeView=d.hv;render()}
+  else if(d.o1v){o1View=d.o1v;o1Limit=20;render()}
+  else if(d.o1more){o1Limit+=40;render()}
+  else if(d.vis)visitorSheet(d.vis);
+  else if(d.madmin){const k=d.madmin,sp=speakers[k],e=eduOf(k);sheet('Admin options',`<div class="m">${esc(mDay(k))}${sp?` · ${esc(spLabel(k))} speaking`:' · Speaker slot open'}<br>Eggducation Moment: ${e.name?esc(e.name)+(e.set?'':' (automatic)'):'not set yet'}<br>${esc(place(k))}</div><button type="button" class="btn block" style="margin:14px 0 8px" data-assign="${k}">${sp?'Change speaker':'Assign a speaker'}</button>${sp?`<button type="button" class="btn block" style="margin:0 0 8px" data-unassign="${k}">Remove speaker</button>`:''}<button type="button" class="btn block" style="margin:0 0 8px" data-edu="${k}">Change Eggducation Moment</button><button type="button" class="btn block" style="margin:0 0 8px" data-mloc="${k}">Change location for this meeting</button><button type="button" class="btn block" style="margin:0;color:var(--lost)" data-cancel="${k}">Cancel this meeting</button>`,null)}
   else if(d.unassign){closeSheet();act(()=>must(sb.from('speakers').delete().eq('meeting_date',d.unassign)))}
   else if(d.cancel){const k=d.cancel;sheet('Cancel meeting',`<div class="m">${esc(meetings.find(x=>x.key===k).dt.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'}))}. Members see it marked canceled, and GroupMe gets a heads-up.</div><label for="cR">Reason (optional)</label><input id="cR" placeholder="e.g. Office closed for the holiday">`,async f=>{await must(sb.from('meeting_cancellations').insert({meeting_date:k,reason:f.cR.value.trim()||null}))})}
   else if(d.restore)act(()=>must(sb.from('meeting_cancellations').delete().eq('meeting_date',d.restore)));
@@ -721,17 +767,18 @@ document.addEventListener('click',e=>{
   else if(d.rmv)act(()=>must(sb.from('visitors').delete().eq('id',d.rmv)));
   else if(d.rm1)act(()=>must(sb.from('one_to_ones').delete().eq('id',d.rm1)));
   else if(d.contact)contact(d.contact);
-  else if(d.map)sheet('Directions',`<div class="m">${esc(CONFIG.place)}</div><a class="btn block" style="margin:14px 0 8px" href="https://maps.apple.com/?q=${MAPQ}">Open in Apple Maps</a><a class="btn block" style="margin:0" href="https://www.google.com/maps/search/?api=1&query=${MAPQ}">Open in Google Maps</a>`,null);
+  else if(d.map){const k=d.map==='1'?'':d.map;sheet('Directions',`<div class="m">${esc(place(k))}</div><a class="btn block" style="margin:14px 0 8px" href="https://maps.apple.com/?q=${mapQ(k)}">Open in Apple Maps</a><a class="btn block" style="margin:0" href="https://www.google.com/maps/search/?api=1&query=${mapQ(k)}">Open in Google Maps</a>`,null)}
   else if(d.rsvp){const[k,v]=d.rsvp.split('|');
     if(v==='yes')act(()=>must(sb.from('rsvps').upsert({meeting_date:k,member_id:ME,status:'yes',guest_name:null,guest_company:null,guest_email:null})));
-    else{const s=(subs[k]||{})[ME]||{name:'',biz:'',email:''};sheet("Can't make it",`<div class="m">Please send a guest in your place.</div><label for="gN">Guest name</label><input id="gN" required autocomplete="off" value="${esc(s.name)}"><label for="gB">Company</label><input id="gB" required value="${esc(s.biz)}"><label for="gE">Email</label><input id="gE" type="email" inputmode="email" required placeholder="name@company.com" value="${esc(s.email)}">`,async f=>{
-      await must(sb.from('rsvps').upsert({meeting_date:k,member_id:ME,status:'no',guest_name:f.gN.value.trim(),guest_company:f.gB.value.trim(),guest_email:f.gE.value.trim(),updated_at:new Date().toISOString()}));
+    else{const s=(subs[k]||{})[ME]||{name:'',biz:'',email:'',phone:''};sheet("Can't make it",`<div class="m">Please send a guest in your place.</div><label for="gN">Guest name</label><input id="gN" required autocomplete="off" value="${esc(s.name)}"><label for="gB">Company</label><input id="gB" required value="${esc(s.biz)}"><label for="gE">Email</label><input id="gE" type="email" inputmode="email" required placeholder="name@company.com" value="${esc(s.email)}"><label for="gP">Phone</label><input id="gP" type="tel" inputmode="tel" placeholder="618-555-0100" value="${esc(s.phone||'')}">`,async f=>{
+      const row={meeting_date:k,member_id:ME,status:'no',guest_name:f.gN.value.trim(),guest_company:f.gB.value.trim(),guest_email:f.gE.value.trim(),updated_at:new Date().toISOString()};if(f.gP.value.trim())row.guest_phone=f.gP.value.trim();
+      await must(sb.from('rsvps').upsert(row));
       if(speakers[k]===ME)await must(sb.from('speakers').delete().eq('meeting_date',k));})}}
   else if(d.newref!==undefined)sheet('Pass a referral',`<div class="m">Logged as you, ${esc(first(ME))}.</div><label for="sTo">Referring to</label><select id="sTo">${memOpts(d.newref)}</select><label for="sP">Prospect</label><input id="sP" required placeholder="Name or company"><label for="sN">What they need</label><input id="sN" placeholder="Short note">`,async f=>{await must(sb.from('referrals').insert({from_member:ME,to_member:f.sTo.value,prospect:f.sP.value.trim(),note:f.sN.value.trim()||null}));refFilter='mine'});
   else if(d.new1!==undefined)sheet('Log a one-to-one',`<label for="sW">Met with</label><select id="sW">${memOpts(d.new1)}</select><label for="sD">Date</label><input id="sD" type="date" required value="${todayISO()}">`,async f=>{await must(sb.from('one_to_ones').insert({member_a:ME,member_b:f.sW.value,met_on:f.sD.value,created_by:ME}))});
   else if(d.won){const r=referrals.find(x=>String(x.id)===d.won);sheet('Closed won',`<div class="m">${esc(r.prospect)}, from ${esc(M(r.from).name)}</div><label for="sA">Closed business amount</label><input id="sA" type="number" inputmode="decimal" min="0" step="0.01" required placeholder="$0">`,async f=>{await must(sb.from('referrals').update({status:'Won',amount:+f.sA.value||0,closed_at:new Date().toISOString()}).eq('id',r.id))})}
   else if(d.lost){const r=referrals.find(x=>String(x.id)===d.lost);sheet('Closed lost',`<div class="m">${esc(r.prospect)}, from ${esc(M(r.from).name)}</div><label for="sR">Reason</label><select id="sR">${opt(REASONS)}</select><label for="sX">Note (optional)</label><input id="sX">`,async f=>{await must(sb.from('referrals').update({status:'Lost',lost_reason:f.sR.value+(f.sX.value.trim()?': '+f.sX.value.trim():''),closed_at:new Date().toISOString()}).eq('id',r.id))})}
-  else if(d.addv){const k=d.addv;sheet('Bringing a visitor',`<div class="m">Only members see this.</div><label for="sV">Visitor name</label><input id="sV" required autocomplete="off"><label for="sB">Company</label><input id="sB" required><label for="sE">Email</label><input id="sE" type="email" inputmode="email" placeholder="name@company.com">`,async f=>{await must(sb.from('visitors').insert({meeting_date:k,name:f.sV.value.trim(),company:f.sB.value.trim(),email:f.sE.value.trim()||null,invited_by:ME}));await must(sb.from('rsvps').upsert({meeting_date:k,member_id:ME,status:'yes',guest_name:null,guest_company:null,guest_email:null}))})}
+  else if(d.addv){const k=d.addv;sheet('Bringing a visitor',`<div class="m">Only members see this.</div><label for="sV">Visitor name</label><input id="sV" required autocomplete="off"><label for="sB">Company</label><input id="sB" required><label for="sE">Email</label><input id="sE" type="email" inputmode="email" placeholder="name@company.com"><label for="sPh">Phone</label><input id="sPh" type="tel" inputmode="tel" placeholder="618-555-0100">`,async f=>{const vr={meeting_date:k,name:f.sV.value.trim(),company:f.sB.value.trim(),email:f.sE.value.trim()||null,invited_by:ME};if(f.sPh.value.trim())vr.phone=f.sPh.value.trim();await must(sb.from('visitors').insert(vr));await must(sb.from('rsvps').upsert({meeting_date:k,member_id:ME,status:'yes',guest_name:null,guest_company:null,guest_email:null}))})}
   else if(d.editm!==undefined)editMember(d.editm);
   else if(d.nophoto){pendingPhoto='remove';$('#pPrev').innerHTML=AV({name:$('#mN').value||'?'},'xxl')}
   else if(d.rm){if(b.dataset.sure){act(()=>must(sb.from('members').update({active:false}).eq('id',d.rm)));closeSheet()}else{b.dataset.sure='1';b.textContent='Tap again to archive'}}
@@ -747,9 +794,10 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('change',async e=>{const d=e.target.dataset;
   if(e.target.id==='pPhoto'&&e.target.files[0]){const blob=await shrink(e.target.files[0]);if(!blob){toast("That photo couldn't be read. Try a JPG or PNG.");return}pendingPhoto=blob;$('#pPrev').innerHTML=AV({name:'?',photo:URL.createObjectURL(blob)},'xxl')}
+  if(d.other){const w=$('#'+d.other);if(w){w.hidden=e.target.value!=='other';const i=w.querySelector('input');if(i){i.required=!w.hidden;if(!w.hidden)i.focus()}}}
   if(d.aday){ALERTS[d.aday].day=e.target.value;saveAlerts()}
   if(d.atime){ALERTS[d.atime].time=e.target.value;saveAlerts()}});
-document.addEventListener('input',e=>{if(e.target.id==='dirQ'){q=e.target.value;$('#dirList').innerHTML=dirList()}});
+document.addEventListener('input',e=>{if(e.target.id==='dirQ'){q=e.target.value;$('#dirList').innerHTML=dirList()}if(e.target.id==='visQ'){q=e.target.value;$('#visList').innerHTML=visList()}});
 $('#sheetForm').addEventListener('submit',async e=>{e.preventDefault();const f=e.target,el={};f.querySelectorAll('[id]').forEach(x=>el[x.id]=x);const btn=f.querySelector('button.pri');
   if(!onSheet){closeSheet();return}
   if(btn){btn.disabled=true;btn.textContent='Saving…'}
