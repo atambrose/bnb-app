@@ -198,14 +198,14 @@ let theme='auto';try{theme=localStorage.getItem('bnb-theme')||'auto'}catch(e){}
 let pendingPhoto=null,os=/android/i.test(navigator.userAgent)?'and':'ios',installPrompt=null;
 const DAYS=['Monday','Tuesday','Wednesday','Thursday','Friday'],TIMES=['7:00 AM','8:00 AM','9:00 AM','12:00 PM','5:00 PM'];
 const ALERTS=[
- {k:'meeting',t:'Meeting tomorrow',d:'Only on weeks with a meeting',on:true,day:'Monday',time:'9:00 AM'},
- {k:'schedule121',t:'Schedule a one-to-one',d:"Suggests someone you haven't met with yet",on:true,day:'Tuesday',time:'9:00 AM'},
+ {k:'meeting',t:'Meeting reminder',d:'Before each meeting, on the day you pick',on:true,day:'Monday',time:'9:00 AM'},
+ {k:'schedule121',t:'Schedule a one-to-one',d:"Suggests someone you haven't met with yet, or not in a while",on:true,day:'Tuesday',time:'9:00 AM'},
  {k:'newref',t:'New referral for you',d:'As soon as someone passes you one',on:true},
  {k:'stale',t:'Open referral check-in',d:'When one of yours sits 7 days without an update',on:true},
- {k:'speaking',t:'Your speaking slot',d:'One week before you are on',on:true},
+ {k:'speaking',t:'Speaking or Eggducation Moment',d:'One week before you are up for either one',on:true},
  {k:'weekly',t:'Weekly scoreboard',d:'Top 3 in each category',on:false,day:'Monday',time:'7:00 AM'}
 ];
-let push=true;
+let push=true,emailOn=true;
 
 const M=id=>everyone.find(m=>m.id===id)||{name:'Former member',biz:'',cat:''};
 const first=id=>M(id).nick||M(id).name.split(' ')[0];
@@ -247,7 +247,7 @@ async function loadAll(){
         o2o=(oo.data||[]).map(o=>({id:o.id,a:o.member_a,b:o.member_b,date:o.met_on,by:o.created_by}));
         (rs.data||[]).forEach(r=>{(rsvps[r.meeting_date]=rsvps[r.meeting_date]||{})[r.member_id]=r.status;if(r.status==='no')(subs[r.meeting_date]=subs[r.meeting_date]||{})[r.member_id]={name:r.guest_name,biz:r.guest_company,email:r.guest_email,phone:r.guest_phone||''}});
         (vs.data||[]).forEach(v=>(visitors[v.meeting_date]=visitors[v.meeting_date]||[]).push({id:v.id,name:v.name,biz:v.company||'',email:v.email||'',phone:v.phone||'',by:v.invited_by,date:v.meeting_date}));
-        if(ap.data){push=ap.data.push;const p=ap.data.prefs||{};ALERTS.forEach(a=>{if(p[a.k])Object.assign(a,p[a.k])})}
+        if(ap.data){push=ap.data.push;emailOn=ap.data.email!==false;const p=ap.data.prefs||{};ALERTS.forEach(a=>{if(p[a.k])Object.assign(a,p[a.k])})}
       }else notOnRoster=true;
     }
   }catch(e){toast('Could not load: '+(e.message||e))}
@@ -533,14 +533,14 @@ function howtoPage(){
    ${part('GitHub','github.com/atambrose/bnb-app','Stores the app\'s files: index.html (the whole app), the logos, icons and Eggward\'s picture.')}
    ${part('Supabase','supabase.com, project qcmujqhudjexogwpktzz','The back end. Holds the database (members, referrals, one-to-ones, RSVPs, attendance, history), sends sign-in codes, stores headshots and documents, runs the scheduled GroupMe posts, and runs the bot\'s "groupme" function.')}
    ${part('GroupMe bot (Eggward)','dev.groupme.com, under Bots','Copies new group messages into the app, logs /ref and /121, and posts reminders and shoutouts. His name and picture are changed there.')}
-   ${part('Gmail','Supabase > Authentication > Emails > SMTP Settings','Sends the sign-in code emails. Swap in the group Gmail here when it is ready.')}
+   ${part('Gmail','Supabase > Authentication > Emails > SMTP Settings','The group Gmail sends the sign-in codes and the email alerts. Its app password is saved in two places: here, and under Edge Functions > Secrets as GMAIL_APP_PASSWORD. If you ever make a new one, update both.')}
+   ${part('Email alerts','Supabase > Edge Functions > alerts','Checks at the top of every hour for alerts that are due and sends them. New referrals send right away. Each member picks their alerts under My account.')}
    ${part('cron-job.org','Daily ping','Visits Supabase once a day so the free project never pauses from inactivity.')}
   </div>
   <h3 class="sec">To update the app</h3><div class="card"><ol style="margin:0;padding-left:20px;line-height:1.6"><li>Get the new <b>index.html</b> file.</li><li>In GitHub, open the repository, tap <b>Add file</b>, then <b>Upload files</b>, and drag it in. It replaces the old one.</li><li>Tap <b>Commit changes</b>. Cloudflare updates the app in about a minute.</li><li>Close the app fully and reopen it.</li></ol>
    <div class="m" style="margin-top:10px">Updating index.html never touches members, referrals or any other saved data. That all lives in Supabase.</div></div>
   <h3 class="sec">To change the database</h3><div class="card"><div class="m" style="font-size:15px">In Supabase, open <b>SQL Editor</b>, then <b>New query</b>, paste the script, and tap <b>Run</b>. You can also view or fix any data directly under <b>Table Editor</b>, which works like a spreadsheet.</div></div>
-  <h3 class="sec">Keep these private</h3><div class="card"><div class="m" style="font-size:15px">Never share the Gmail app password, the GroupMe token, the Supabase secret key or the GroupMe bot ID. The "publishable key" inside index.html is safe to be public. The security rules in Supabase decide what each person can see.</div></div>
-  <h3 class="sec">Good to know</h3><div class="card"><div class="m" style="font-size:15px">Each service is under Andy's accounts today. It's worth adding a second trusted person to Supabase, GitHub and Cloudflare so the group is never locked out. Free limits: 500 MB of data and 1 GB of files in Supabase, far more than the group will use.</div></div>`;
+  <h3 class="sec">Keep these private</h3><div class="card"><div class="m" style="font-size:15px">Never share the Gmail app password, the GroupMe token, the Supabase secret key or the GroupMe bot ID. The "publishable key" inside index.html is safe to be public. The security rules in Supabase decide what each person can see.</div></div>`;
 }
 
 function about(){
@@ -639,12 +639,13 @@ function me(){
   }
   const u=M(ME);
   return `<div class="card" style="display:flex;gap:12px;align-items:center">${AV(u,'xl')}<div class="grow"><div class="t" style="font-size:18px">${esc(u.name)}</div><div class="m">${esc(u.cat)}${u.cat&&u.biz?', ':''}${esc(u.biz)}<br>${esc(u.phone)}</div></div><button class="btn sm" data-editm="${ME}">Edit</button></div>
-  <h3 class="sec">My alerts<span class="soon">Sending starts soon</span></h3>
-  <div class="card"><div class="row" style="align-items:center"><div class="grow"><div class="t">Phone notifications</div><div class="m">Pop up on your lock screen like a text. Works once the app is on your home screen.</div></div><button class="sw ${push?'on':''}" role="switch" aria-checked="${push}" aria-label="Phone notifications" data-push="1"></button></div>
-   <div class="row" style="align-items:center"><div class="grow"><div class="t">Email<span class="soon">Coming soon</span></div><div class="m">The group needs to set up a Resend account first. Free for up to 3,000 emails a month.</div></div><button class="sw" disabled aria-label="Email alerts, coming soon"></button></div>
+  <h3 class="sec">My alerts</h3>
+  <div class="card"><div class="row" style="align-items:center"><div class="grow"><div class="t">Email</div><div class="m">Sent to ${esc(u.email)}. Check spam the first time.</div></div><button class="sw ${emailOn?'on':''}" role="switch" aria-checked="${emailOn}" aria-label="Email alerts" data-emailsw="1"></button></div>
+   ${emailOn?'<button class="btn block" style="margin:6px 0 10px" data-testmail="1">Send me a test email</button>':''}
+   <div class="row" style="align-items:center"><div class="grow"><div class="t">Phone notifications<span class="soon">Coming soon</span></div><div class="m">Will pop up on your lock screen like a text, once the app is on your home screen.</div></div><button class="sw" disabled aria-label="Phone notifications, coming soon"></button></div>
    <button class="btn block" style="margin:6px 0 0" data-install="1">How to add the app to your home screen</button></div>
   <div class="card">${ALERTS.map((a,i)=>`<div class="row" style="align-items:flex-start"><div class="grow"><div class="t">${a.t}</div><div class="m">${a.d}</div>${a.on&&a.day?`<div class="when"><select aria-label="${a.t} day" data-aday="${i}">${opt(DAYS,a.day)}</select><select aria-label="${a.t} time" data-atime="${i}">${opt(TIMES,a.time)}</select></div>`:''}</div><button class="sw ${a.on?'on':''}" role="switch" aria-checked="${a.on}" aria-label="${a.t}" data-alert="${i}"></button></div>`).join('')}</div>
-  <p class="note">Your choices save now and kick in as soon as alerts go live.</p>
+  <p class="note">Your choices save as you change them. Times are Central.</p>
   ${appear}<button class="btn block" style="color:var(--lost)" data-signout="1">Sign out</button>`;
 }
 
@@ -674,8 +675,15 @@ async function uploadPhoto(memberId,blob){
   await must(sb.storage.from('headshots').upload(path,blob,{contentType:'image/jpeg'}));
   return sb.storage.from('headshots').getPublicUrl(path).data.publicUrl;
 }
+async function testMail(b){
+  const wait=ms=>new Promise(r=>setTimeout(r,ms));b.disabled=true;b.textContent='Sending…';
+  try{const id=await must(sb.rpc('send_test_alert'));let st=null;
+    for(let i=0;i<10&&!(st&&(st.sent||st.error));i++){await wait(2000);st=await must(sb.rpc('test_alert_status',{p_id:id}))}
+    toast(st&&st.sent?`Sent to ${st.to}. Check spam if you don't see it.`:st&&st.error?st.error:'Nothing has gone out yet. Ask an admin to check the "alerts" function in Supabase.')
+  }catch(e){toast(e.message||'Something went wrong')}
+  b.disabled=false;b.textContent='Send me a test email'}
 let alertSaveT;
-function saveAlerts(){clearTimeout(alertSaveT);alertSaveT=setTimeout(async()=>{const prefs={};ALERTS.forEach(a=>prefs[a.k]={on:a.on,day:a.day,time:a.time});const{error}=await sb.from('alert_prefs').upsert({member_id:ME,push,prefs,updated_at:new Date().toISOString()});if(error)toast(error.message)},600)}
+function saveAlerts(){clearTimeout(alertSaveT);alertSaveT=setTimeout(async()=>{const prefs={};ALERTS.forEach(a=>prefs[a.k]={on:a.on,day:a.day,time:a.time});const{error}=await sb.from('alert_prefs').upsert({member_id:ME,push,email:emailOn,prefs,updated_at:new Date().toISOString()});if(error)toast(error.message)},600)}
 
 function contact(id){
   const m=M(id);
@@ -747,6 +755,8 @@ document.addEventListener('click',e=>{
   else if(d.verify){const code=($('#otp').value||'').replace(/\D/g,'');if(code.length<6){toast('Enter the code from the email');return}b.disabled=true;b.textContent='Signing in…';sb.auth.verifyOtp({email:linkSent,token:code,type:'email'}).then(({error})=>{b.disabled=false;b.textContent='Sign in';if(error){toast(/expired|invalid/i.test(error.message)?'That code is wrong or expired. Send a new one.':error.message);return}linkSent='';tab='home'})}
   else if(d.reset){linkSent='';render()}
   else if(d.signout){sb.auth.signOut().then(()=>{linkSent='';tab='home';})}
+  else if(d.emailsw){emailOn=!emailOn;saveAlerts();render()}
+  else if(d.testmail)testMail(b);
   else if(d.push){push=!push;saveAlerts();render()}
   else if(d.alert){ALERTS[d.alert].on=!ALERTS[d.alert].on;saveAlerts();render()}
   else if(d.conf)act(()=>must(sb.from('referrals').update({status:'Confirmed'}).eq('id',d.conf)));
