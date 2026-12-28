@@ -212,7 +212,12 @@ const AV=(m,c='')=>`<span class="av ${c}">${m.photo?`<img src="${esc(m.photo)}" 
 const can=()=>role!=='visitor';
 const mine=()=>referrals.filter(r=>r.to===ME&&!r.hist&&(r.status==='Referred'||r.status==='Confirmed'));
 const who=id=>id?first(id):'Not recorded';
-const mapM=r=>({id:r.id,name:r.name,nick:r.nick||'',biz:r.company||'',cat:r.title||'',email:r.email||'',phone:r.phone||'',photo:r.photo_url||'',role:r.role||'member',active:r.active!==false,confirmed:!!r.profile_confirmed_at,hasCol:'profile_confirmed_at' in r});
+const LINKS=[['website','Website','yourbusiness.com'],['facebook','Facebook','facebook.com/yourpage'],['instagram','Instagram','@yourhandle'],['linkedin','LinkedIn','linkedin.com/in/yourname'],['tiktok','TikTok','@yourhandle'],['youtube','YouTube','@yourchannel'],['x','X','@yourhandle']];
+const LINKBASE={facebook:'facebook.com/',instagram:'instagram.com/',linkedin:'linkedin.com/in/',tiktok:'tiktok.com/@',youtube:'youtube.com/@',x:'x.com/'};
+function linkUrl(k,v){v=String(v||'').trim();if(!v)return null;if(/^https?:\/\//i.test(v))return v;if(k==='website'||/\.[a-z]{2,}(\/|$)/i.test(v))return 'https://'+v.replace(/^\/+/,'');return 'https://'+LINKBASE[k]+v.replace(/^@/,'')}
+function linkBtns(m){const ls=LINKS.filter(([k])=>m.links&&m.links[k]);return ls.length?`<h3 class="sec" style="margin:16px 0 8px">Follow ${esc(m.nick||m.name.split(' ')[0])}</h3><div class="acts" style="flex-wrap:wrap;margin:0 0 16px">${ls.map(([k,l])=>{const u=linkUrl(k,m.links[k]);return /^https:\/\//i.test(u)?`<a class="btn sm" style="margin:0" href="${esc(u)}" target="_blank" rel="noopener">${l}</a>`:''}).join('')}</div>`:''}
+let linksCol=false;
+const mapM=r=>({links:Object.fromEntries(LINKS.map(([k])=>[k,r[k]||''])),id:r.id,name:r.name,nick:r.nick||'',biz:r.company||'',cat:r.title||'',email:r.email||'',phone:r.phone||'',photo:r.photo_url||'',role:r.role||'member',active:r.active!==false,confirmed:!!r.profile_confirmed_at,hasCol:'profile_confirmed_at' in r});
 const must=async p=>{const{data,error}=await p;if(error)throw error;return data};
 
 // ---------- load everything ----------
@@ -231,7 +236,7 @@ async function loadAll(){
       const full=await must(sb.from('members').select('*').order('name'));
       const me=(full||[]).find(m=>String(m.email).toLowerCase()===email&&m.active);
       if(me){
-        ME=me.id;role=me.role;everyone=full.map(mapM);members=everyone.filter(m=>m.active);
+        ME=me.id;role=me.role;linksCol='website' in me;everyone=full.map(mapM);members=everyone.filter(m=>m.active);
         const [rf,oo,rs,vs,ap,gm,ga,at]=await Promise.all([sb.from('referrals').select('*').order('created_at',{ascending:false}),sb.from('one_to_ones').select('*').order('met_on',{ascending:false}),sb.from('rsvps').select('*'),sb.from('visitors').select('*'),sb.from('alert_prefs').select('*').eq('member_id',ME).maybeSingle(),sb.from('groupme_messages').select('*').order('created_at',{ascending:false}).limit(80),sb.from('groupme_autos').select('*').order('sort'),sb.from('attendance').select('*')]);
         chatMsgs=(gm.data||[]).reverse();autos=ga.data||[];
         attendance={};(at.data||[]).forEach(a=>(attendance[a.meeting_date]=attendance[a.meeting_date]||{})[a.member_id]=a);
@@ -635,11 +640,12 @@ function saveAlerts(){clearTimeout(alertSaveT);alertSaveT=setTimeout(async()=>{c
 
 function contact(id){
   const m=M(id);
-  if(!can()){sheet(m.name,`<div style="display:flex;gap:14px;align-items:center">${AV(m,'xxl')}<div class="m">${esc(m.cat)}<br>${esc(m.biz)}${lifetime[id]?`<br><b style="color:var(--accInk)">${lifetime[id].given} referrals given · ${lifetime[id].received} received</b>`:''}</div></div><p class="m" style="margin-top:12px">Contact details are for members. Visiting? Ask anyone at breakfast for an introduction.</p>`,null);return}
+  if(!can()){sheet(m.name,`<div style="display:flex;gap:14px;align-items:center">${AV(m,'xxl')}<div class="m">${esc(m.cat)}<br>${esc(m.biz)}${lifetime[id]?`<br><b style="color:var(--accInk)">${lifetime[id].given} referrals given · ${lifetime[id].received} received</b>`:''}</div></div>${linkBtns(m)}<p class="m" style="margin-top:12px">Contact details are for members. Visiting? Ask anyone at breakfast for an introduction.</p>`,null);return}
   const tel=m.phone.replace(/\D/g,'');
   sheet(m.name,`<div style="display:flex;gap:14px;align-items:center">${AV(m,'xxl')}<div class="m">${m.nick?`Goes by ${esc(m.nick)}<br>`:''}${esc(m.cat)}<br>${esc(m.biz)}</div></div>
    <div class="acts" style="margin-top:14px">${tel?`<a class="btn pri" style="flex:1" href="tel:${tel}">Call</a><a class="btn" style="flex:1" href="sms:${tel}">Text</a>`:''}<a class="btn" style="flex:1" href="mailto:${esc(m.email)}">Email</a></div>
    <div style="margin-top:12px"><div class="cline"><span class="m">Phone</span><span class="v">${esc(m.phone)}</span></div><div class="cline"><span class="m">Email</span><span class="v">${esc(m.email)}</span></div>${lifetime[id]?`<div class="cline"><span class="m">Lifetime referrals</span><span class="v">${lifetime[id].given} given · ${lifetime[id].received} received</span></div><div class="cline"><span class="m">Closed business received</span><span class="v">${money(lifetime[id].closed)}</span></div>`:''}</div>
+   ${linkBtns(m)}
    ${id!==ME?`<div class="acts"><button type="button" class="btn sm" data-newref="${id}">Pass ${esc(first(id))} a referral</button><button type="button" class="btn sm" data-new1="${id}">Log a 1-to-1</button></div>`:''}`,null);
 }
 
@@ -653,10 +659,12 @@ function showWelcome(){
 function editMember(key,welcome){const isNew=key==='new',m=isNew?{name:'',nick:'',biz:'',cat:'',email:'',phone:'',photo:'',role:'member'}:M(key),self=m.id===ME;pendingPhoto=null;
     sheet(welcome?'Welcome! Check your profile':isNew?'Add a member':self?'My profile':'Edit member',`${welcome?'<div class="m" style="margin-bottom:4px">Take a minute to add a headshot and make sure your info is right. Members see this in the directory.</div>':''}<div class="pedit"><span id="pPrev">${AV(m,'xxl')}</span><div><label class="btn sm" for="pPhoto" style="margin:0;color:var(--ink);font-size:14px">${m.photo?'Change photo':'Add a headshot'}</label><input id="pPhoto" type="file" accept="image/*" class="vh">${m.photo?'<button type="button" class="link" data-nophoto="1" style="display:block">Remove photo</button>':''}</div></div>
     <label for="mN">Full name</label><input id="mN" required value="${esc(m.name)}"><label for="mK">Nickname (optional)</label><input id="mK" value="${esc(m.nick)}" placeholder="What people call you"><label for="mC">Title</label><input id="mC" value="${esc(m.cat)}" placeholder="e.g. Realtor"><label for="mB">Company</label><input id="mB" value="${esc(m.biz)}"><label for="mP">Phone</label><input id="mP" type="tel" inputmode="tel" value="${esc(m.phone)}" placeholder="618-555-0100"><label for="mE">Email</label><input id="mE" type="email" inputmode="email" required value="${esc(m.email)}"><div class="m" style="margin-top:6px">This is also the email ${self?'you sign':'they sign'} in with.</div>
+    ${linksCol?`<h3 class="sec" style="margin:18px 0 0">Website and socials</h3><div class="m">Optional. Paste a link or type a handle. These show on ${self?'your':'their'} card, and guests can see them too.</div>${LINKS.map(([k,l,ph])=>`<label for="mL_${k}">${l}</label><input id="mL_${k}" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc((m.links||{})[k]||'')}" placeholder="${ph}">`).join('')}`:''}
     ${role==='admin'&&!self?`<label for="mR">Access</label><select id="mR"><option value="member" ${m.role!=='admin'?'selected':''}>Member</option><option value="admin" ${m.role==='admin'?'selected':''}>Admin</option></select>`:''}
     ${!isNew&&!self&&role==='admin'&&m.active?`<button type="button" class="btn block" style="margin:16px 0 0;color:var(--lost)" data-rm="${m.id}">Archive member</button><div class="m" style="margin-top:6px">Archiving removes their login and hides them from the directory. Their referrals and closed business stay in the totals, and you can restore them anytime.</div>`:''}`,async f=>{
       const v={name:f.mN.value.trim(),nick:f.mK.value.trim()||null,title:f.mC.value.trim()||null,company:f.mB.value.trim()||null,phone:f.mP.value.trim()||null,email:f.mE.value.trim().toLowerCase()};
       if(f.mR)v.role=f.mR.value;
+      if(linksCol)LINKS.forEach(([k])=>{const x=f['mL_'+k].value.trim();v[k]=x?x.replace(/\s+/g,''):null});
       let id=m.id;
       if(isNew){const row=await must(sb.from('members').insert(v).select().single());id=row.id}
       if(pendingPhoto==='remove')v.photo_url=null;
