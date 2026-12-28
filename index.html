@@ -205,7 +205,7 @@ const ALERTS=[
  {k:'speaking',t:'Speaking or Eggducation Moment',d:'One week before you are up for either one',on:true},
  {k:'weekly',t:'Weekly scoreboard',d:'Top 3 in each category',on:false,day:'Monday',time:'7:00 AM'}
 ];
-let push=true,emailOn=true;
+let emailOn=true;
 
 const M=id=>everyone.find(m=>m.id===id)||{name:'Former member',biz:'',cat:''};
 const first=id=>M(id).nick||M(id).name.split(' ')[0];
@@ -222,6 +222,7 @@ let linksCol=false;
 const mapM=r=>({links:Object.fromEntries(LINKS.map(([k])=>[k,r[k]||''])),id:r.id,name:r.name,nick:r.nick||'',biz:r.company||'',cat:r.title||'',email:r.email||'',phone:r.phone||'',photo:r.photo_url||'',role:r.role||'member',active:r.active!==false,confirmed:!!r.profile_confirmed_at,hasCol:'profile_confirmed_at' in r});
 const must=async p=>{const{data,error}=await p;if(error)throw error;return data};
 
+const goTo=t=>{if(['home','cal','ref','one','more','me'].includes(t)){tab=t;sub=''}};
 // ---------- load everything ----------
 async function loadAll(){
   try{
@@ -247,11 +248,11 @@ async function loadAll(){
         o2o=(oo.data||[]).map(o=>({id:o.id,a:o.member_a,b:o.member_b,date:o.met_on,by:o.created_by}));
         (rs.data||[]).forEach(r=>{(rsvps[r.meeting_date]=rsvps[r.meeting_date]||{})[r.member_id]=r.status;if(r.status==='no')(subs[r.meeting_date]=subs[r.meeting_date]||{})[r.member_id]={name:r.guest_name,biz:r.guest_company,email:r.guest_email,phone:r.guest_phone||''}});
         (vs.data||[]).forEach(v=>(visitors[v.meeting_date]=visitors[v.meeting_date]||[]).push({id:v.id,name:v.name,biz:v.company||'',email:v.email||'',phone:v.phone||'',by:v.invited_by,date:v.meeting_date}));
-        if(ap.data){push=ap.data.push;emailOn=ap.data.email!==false;const p=ap.data.prefs||{};ALERTS.forEach(a=>{if(p[a.k])Object.assign(a,p[a.k])})}
+        if(ap.data){emailOn=ap.data.email!==false;const p=ap.data.prefs||{};ALERTS.forEach(a=>{if(p[a.k])Object.assign(a,p[a.k])})}
       }else notOnRoster=true;
     }
   }catch(e){toast('Could not load: '+(e.message||e))}
-  const firstLoad=!loaded;loaded=true;render();if(firstLoad)scrollTo(0,0);
+  const firstLoad=!loaded;loaded=true;if(firstLoad){const g=new URLSearchParams(location.search).get('go');if(g){goTo(g);history.replaceState(null,'',location.pathname)}}render();checkPhone();if(firstLoad)scrollTo(0,0);
   const u=ME&&M(ME);if(u&&u.hasCol&&!u.confirmed&&!welcomed&&$('#sheetBg').hidden){welcomed=true;editMember(ME,true)}
   if(firstLoad&&!session&&!guestRecent()&&$('#sheetBg').hidden)showWelcome();
 }
@@ -534,7 +535,7 @@ function howtoPage(){
    ${part('Supabase','supabase.com, project qcmujqhudjexogwpktzz','The back end. Holds the database (members, referrals, one-to-ones, RSVPs, attendance, history), sends sign-in codes, stores headshots and documents, runs the scheduled GroupMe posts, and runs the bot\'s "groupme" function.')}
    ${part('GroupMe bot (Eggward)','dev.groupme.com, under Bots','Copies new group messages into the app, logs /ref and /121, and posts reminders and shoutouts. His name and picture are changed there.')}
    ${part('Gmail','Supabase > Authentication > Emails > SMTP Settings','The group Gmail sends the sign-in codes and the email alerts. Its app password is saved in two places: here, and under Edge Functions > Secrets as GMAIL_APP_PASSWORD. If you ever make a new one, update both.')}
-   ${part('Email alerts','Supabase > Edge Functions > alerts','Checks at the top of every hour for alerts that are due and sends them. New referrals send right away. Each member picks their alerts under My account.')}
+   ${part('Email and phone alerts','Supabase > Edge Functions > alerts','Checks at the top of every hour for alerts that are due and sends them by email and phone notification. New referrals send right away. Each member picks their alerts under My account.')}
    ${part('cron-job.org','Daily ping','Visits Supabase once a day so the free project never pauses from inactivity.')}
   </div>
   <h3 class="sec">To update the app</h3><div class="card"><ol style="margin:0;padding-left:20px;line-height:1.6"><li>Get the new <b>index.html</b> file.</li><li>In GitHub, open the repository, tap <b>Add file</b>, then <b>Upload files</b>, and drag it in. It replaces the old one.</li><li>Tap <b>Commit changes</b>. Cloudflare updates the app in about a minute.</li><li>Close the app fully and reopen it.</li></ol>
@@ -639,11 +640,12 @@ function me(){
   }
   const u=M(ME);
   return `<div class="card" style="display:flex;gap:12px;align-items:center">${AV(u,'xl')}<div class="grow"><div class="t" style="font-size:18px">${esc(u.name)}</div><div class="m">${esc(u.cat)}${u.cat&&u.biz?', ':''}${esc(u.biz)}<br>${esc(u.phone)}</div></div><button class="btn sm" data-editm="${ME}">Edit</button></div>
+  <button class="btn block" style="margin:0 0 12px" data-install="1">How to add the app to your home screen</button>
   <h3 class="sec">My alerts</h3>
-  <div class="card"><div class="row" style="align-items:center"><div class="grow"><div class="t">Email</div><div class="m">Sent to ${esc(u.email)}. Check spam the first time.</div></div><button class="sw ${emailOn?'on':''}" role="switch" aria-checked="${emailOn}" aria-label="Email alerts" data-emailsw="1"></button></div>
+  <div class="card"><div class="row" style="align-items:center"><div class="grow"><div class="t">Email</div><div class="m">Goes to ${esc(u.email)}.</div></div><button class="sw ${emailOn?'on':''}" role="switch" aria-checked="${emailOn}" aria-label="Email alerts" data-emailsw="1"></button></div>
    ${emailOn?'<button class="btn block" style="margin:6px 0 10px" data-testmail="1">Send me a test email</button>':''}
-   <div class="row" style="align-items:center"><div class="grow"><div class="t">Phone notifications<span class="soon">Coming soon</span></div><div class="m">Will pop up on your lock screen like a text, once the app is on your home screen.</div></div><button class="sw" disabled aria-label="Phone notifications, coming soon"></button></div>
-   <button class="btn block" style="margin:6px 0 0" data-install="1">How to add the app to your home screen</button></div>
+   <div class="row" style="align-items:center"><div class="grow"><div class="t">Phone notifications</div><div class="m">${pushNote()}</div></div><button class="sw ${phoneOn?'on':''}" role="switch" aria-checked="${phoneOn}" aria-label="Phone notifications" data-push="1"></button></div>
+   ${phoneOn?'<button class="btn block" style="margin:6px 0 0" data-testpush="1">Send a test to this phone</button>':''}</div>
   <div class="card">${ALERTS.map((a,i)=>`<div class="row" style="align-items:flex-start"><div class="grow"><div class="t">${a.t}</div><div class="m">${a.d}</div>${a.on&&a.day?`<div class="when"><select aria-label="${a.t} day" data-aday="${i}">${opt(DAYS,a.day)}</select><select aria-label="${a.t} time" data-atime="${i}">${opt(TIMES,a.time)}</select></div>`:''}</div><button class="sw ${a.on?'on':''}" role="switch" aria-checked="${a.on}" aria-label="${a.t}" data-alert="${i}"></button></div>`).join('')}</div>
   <p class="note">Your choices save as you change them. Times are Central.</p>
   ${appear}<button class="btn block" style="color:var(--lost)" data-signout="1">Sign out</button>`;
@@ -675,15 +677,49 @@ async function uploadPhoto(memberId,blob){
   await must(sb.storage.from('headshots').upload(path,blob,{contentType:'image/jpeg'}));
   return sb.storage.from('headshots').getPublicUrl(path).data.publicUrl;
 }
-async function testMail(b){
-  const wait=ms=>new Promise(r=>setTimeout(r,ms));b.disabled=true;b.textContent='Sending…';
-  try{const id=await must(sb.rpc('send_test_alert'));let st=null;
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+async function runTest(b,label,fn,args,okMsg){
+  b.disabled=true;b.textContent='Sending…';
+  try{const id=await must(sb.rpc(fn,args));let st=null;
     for(let i=0;i<10&&!(st&&(st.sent||st.error));i++){await wait(2000);st=await must(sb.rpc('test_alert_status',{p_id:id}))}
-    toast(st&&st.sent?`Sent to ${st.to}. Check spam if you don't see it.`:st&&st.error?st.error:'Nothing has gone out yet. Ask an admin to check the "alerts" function in Supabase.')
+    if(st&&st.sent)toast(okMsg(st));else sheet('Test did not go out',`<div class="m">${esc(st&&st.error||'Nothing has gone out yet. An admin can check the "alerts" function in Supabase.')}</div>`,null)
   }catch(e){toast(e.message||'Something went wrong')}
-  b.disabled=false;b.textContent='Send me a test email'}
+  b.disabled=false;b.textContent=label}
+
+// ---------- phone notifications ----------
+let phoneOn=false,pushKey=null,phoneBusy=false;
+const pushOK='serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent)||(/macintosh/i.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
+const atHome=()=>matchMedia('(display-mode: standalone)').matches||!!navigator.standalone;
+const pushNote=()=>phoneOn?'On for this device.':!pushOK?(isIOS&&!atHome()?'Open the app from your home screen to turn this on.':'This browser does not support notifications.'):Notification.permission==='denied'?"Blocked in this device's settings.":'Pop up on your lock screen like a text. Set this on each device you use.';
+const phoneSub=async()=>{if(!pushOK)return null;const r=await navigator.serviceWorker.getRegistration();return r?r.pushManager.getSubscription():null};
+const savePhone=s=>{const k=s.toJSON().keys;return must(sb.rpc('save_phone',{p_endpoint:s.endpoint,p_p256dh:k.p256dh,p_auth:k.auth}))};
+async function checkPhone(){
+  if(!ME||!pushOK){phoneOn=false;return}
+  try{const s=await phoneSub();if(s&&Notification.permission==='granted'){await savePhone(s);phoneOn=true}else phoneOn=false;
+    if(!pushKey)pushKey=(await sb.rpc('push_key')).data||null}catch(e){phoneOn=false}
+  if(tab==='me'&&$('#sheetBg').hidden)render()}
+async function phoneOff(){const s=await phoneSub();if(s){try{await sb.rpc('remove_phone',{p_endpoint:s.endpoint})}catch(e){}await s.unsubscribe()}phoneOn=false}
+async function togglePhone(){
+  if(phoneBusy)return;
+  if(!pushOK){if(isIOS&&!atHome())sheet('Add the app first',`<div class="m">iPhones only allow notifications from the home screen app. Add it, open it from there, sign in, then turn this on.</div><button type="button" class="btn block pri" style="margin:14px 0 0" data-install="1">Show me how</button><div class="m" style="margin-top:12px">Needs iOS 16.4 or newer.</div>`,null);else toast('This browser does not support notifications.');return}
+  if(!phoneOn&&Notification.permission==='denied'){sheet('Notifications are blocked',`<div class="m">${isIOS?"On your iPhone, open Settings, then Notifications, find B'n'B and turn on Allow Notifications. Then come back and try again.":"Tap the icon next to the web address, or press and hold the app icon and open its app info. Allow notifications, then come back and try again."}</div>`,null);return}
+  phoneBusy=true;
+  try{
+    if(phoneOn)await phoneOff();
+    else{
+      const ok=await Notification.requestPermission();   // has to come first, right on the tap
+      if(ok!=='granted')throw new Error('Notifications were not allowed.');
+      for(let i=0;i<10&&!pushKey;i++){pushKey=await must(sb.rpc('push_key'));if(!pushKey)await wait(2000)}
+      if(!pushKey)throw new Error('Phone alerts are not set up yet. An admin needs to update the "alerts" function in Supabase.');
+      await navigator.serviceWorker.register('sw.js');const reg=await navigator.serviceWorker.ready;
+      const raw=Uint8Array.from(atob(pushKey.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+      const s=await reg.pushManager.getSubscription()||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:raw});
+      await savePhone(s);phoneOn=true;toast('Phone notifications are on.')}
+  }catch(e){toast(e.message||'Something went wrong')}
+  phoneBusy=false;render()}
 let alertSaveT;
-function saveAlerts(){clearTimeout(alertSaveT);alertSaveT=setTimeout(async()=>{const prefs={};ALERTS.forEach(a=>prefs[a.k]={on:a.on,day:a.day,time:a.time});const{error}=await sb.from('alert_prefs').upsert({member_id:ME,push,email:emailOn,prefs,updated_at:new Date().toISOString()});if(error)toast(error.message)},600)}
+function saveAlerts(){clearTimeout(alertSaveT);alertSaveT=setTimeout(async()=>{const prefs={};ALERTS.forEach(a=>prefs[a.k]={on:a.on,day:a.day,time:a.time});const{error}=await sb.from('alert_prefs').upsert({member_id:ME,email:emailOn,prefs,updated_at:new Date().toISOString()});if(error)toast(error.message)},600)}
 
 function contact(id){
   const m=M(id);
@@ -748,16 +784,17 @@ document.addEventListener('click',e=>{
   else if(d.pt){const[y,k]=d.pt.split('|');priorSel[y]=k;render()}
   else if(d.all){showAll=true;render()}
   else if(d.os){os=d.os;render()}
-  else if(d.install){tab='more';sub='install';render();scrollTo(0,0)}
+  else if(d.install){closeSheet();tab='more';sub='install';render();scrollTo(0,0)}
   else if(d.doinstall&&installPrompt){installPrompt.prompt();installPrompt=null}
   else if(d.google)sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:redirect()}}).then(({error})=>error&&toast(error.message));
   else if(d.emaillink){const em=$('#em').value.trim();if(!/^\S+@\S+\.\S+$/.test(em)){toast('Enter your email address');return}b.disabled=true;sb.auth.signInWithOtp({email:em,options:{emailRedirectTo:redirect()}}).then(({error})=>{b.disabled=false;if(error)toast(error.message);else{linkSent=em;render()}})}
   else if(d.verify){const code=($('#otp').value||'').replace(/\D/g,'');if(code.length<6){toast('Enter the code from the email');return}b.disabled=true;b.textContent='Signing in…';sb.auth.verifyOtp({email:linkSent,token:code,type:'email'}).then(({error})=>{b.disabled=false;b.textContent='Sign in';if(error){toast(/expired|invalid/i.test(error.message)?'That code is wrong or expired. Send a new one.':error.message);return}linkSent='';tab='home'})}
   else if(d.reset){linkSent='';render()}
-  else if(d.signout){sb.auth.signOut().then(()=>{linkSent='';tab='home';})}
+  else if(d.signout){phoneOff().catch(()=>{}).then(()=>sb.auth.signOut()).then(()=>{linkSent='';tab='home';})}
   else if(d.emailsw){emailOn=!emailOn;saveAlerts();render()}
-  else if(d.testmail)testMail(b);
-  else if(d.push){push=!push;saveAlerts();render()}
+  else if(d.testmail)runTest(b,'Send me a test email','send_test_alert',{},st=>`Test sent to ${st.to}. Check spam if you don't see it.`);
+  else if(d.push)togglePhone();
+  else if(d.testpush)phoneSub().then(s=>s?runTest(b,'Send a test to this phone','send_test_push',{p_endpoint:s.endpoint},()=>'Sent. It should pop up in a few seconds.'):toast('Turn phone notifications off and on again.'));
   else if(d.alert){ALERTS[d.alert].on=!ALERTS[d.alert].on;saveAlerts();render()}
   else if(d.conf)act(()=>must(sb.from('referrals').update({status:'Confirmed'}).eq('id',d.conf)));
   else if(d.sp)act(async()=>{await must(sb.from('speakers').insert({meeting_date:d.sp,member_id:ME}));await must(sb.from('rsvps').upsert({meeting_date:d.sp,member_id:ME,status:'yes',guest_name:null,guest_company:null,guest_email:null}))});
@@ -814,7 +851,7 @@ $('#sheetForm').addEventListener('submit',async e=>{e.preventDefault();const f=e
   try{await onSheet(el);closeSheet();await loadAll()}catch(err){toast(err.message||'Something went wrong')}finally{if(btn){btn.disabled=false;btn.textContent='Save'}}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#sheetBg').hidden)closeSheet()});
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;if(sub==='install')render()});
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{});navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.go){goTo(e.data.go);loadAll()}})}
 
 // ---------- start ----------
 if(!sb)render();
